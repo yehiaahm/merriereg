@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { formatEGP } from '@/lib/money';
 import { SHIPPING_ZONES, calculateShippingCost } from '@/lib/shipping';
 import { calculateCartDiscount, describeDiscountRule, type DiscountRule } from '@/lib/promotions';
-import { DeliveryLocationPicker } from '@/components/DeliveryLocationPicker';
+import { DeliveryAddressFields } from '@/components/DeliveryAddressFields';
 import posthog from 'posthog-js';
 
 type CartItem = {
@@ -163,6 +163,15 @@ export function CheckoutForm({
     if (!EG_PHONE.test(cleanPhone(String(formData.get('customerPhone') ?? '')))) {
       clientErrors.customerPhone = 'Enter a valid Egyptian mobile number, e.g. 010xxxxxxxx.';
     }
+    if (!String(formData.get('shippingArea') ?? '').trim()) {
+      clientErrors.shippingArea = 'Enter your area.';
+    }
+    if (!String(formData.get('shippingStreet') ?? '').trim()) {
+      clientErrors.shippingStreet = 'Enter your street.';
+    }
+    if (!String(formData.get('shippingBuilding') ?? '').trim()) {
+      clientErrors.shippingBuilding = 'Enter your building number.';
+    }
     if (Object.keys(clientErrors).length > 0) {
       setErrors(clientErrors);
       setSubmitting(false);
@@ -172,8 +181,6 @@ export function CheckoutForm({
       return;
     }
 
-    const deliveryLat = formData.get('deliveryLat');
-    const deliveryLng = formData.get('deliveryLng');
     const payload = {
       customerName: String(formData.get('customerName') ?? ''),
       customerPhone: String(formData.get('customerPhone') ?? ''),
@@ -184,9 +191,6 @@ export function CheckoutForm({
       shippingBuilding: String(formData.get('shippingBuilding') ?? ''),
       shippingApartment: String(formData.get('shippingApartment') ?? ''),
       shippingNotes: String(formData.get('shippingNotes') ?? ''),
-      deliveryLat: deliveryLat ? Number(deliveryLat) : undefined,
-      deliveryLng: deliveryLng ? Number(deliveryLng) : undefined,
-      deliveryAddress: String(formData.get('deliveryAddress') ?? ''),
       paymentMethod,
       couponCode: discount.couponApplied && appliedRule ? appliedRule.code : '',
     };
@@ -204,9 +208,7 @@ export function CheckoutForm({
         // Show validation errors next to the field they belong to as well.
         if (typeof data.field === 'string') {
           setErrors({ [data.field]: message });
-          const el =
-            form.querySelector<HTMLElement>(`#${data.field}`) ??
-            (data.field === 'shippingStreet' ? form.querySelector<HTMLElement>('#delivery-location-error') : null);
+          const el = form.querySelector<HTMLElement>(`#${data.field}`);
           el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
         setSubmitting(false);
@@ -306,12 +308,20 @@ export function CheckoutForm({
           </div>
         </fieldset>
 
-        <DeliveryLocationPicker />
-        <FieldError id="delivery-location-error" message={errors.shippingStreet} />
+        <DeliveryAddressFields
+          errors={errors}
+          onEdit={(field) =>
+            setErrors((prev) => {
+              const next = { ...prev };
+              delete next[field];
+              return next;
+            })
+          }
+        />
 
         <div className="field">
-          <label htmlFor="shippingNotes">Delivery notes (optional)</label>
-          <textarea id="shippingNotes" name="shippingNotes" rows={2} />
+          <label htmlFor="shippingNotes">Landmark / delivery notes (optional)</label>
+          <textarea id="shippingNotes" name="shippingNotes" rows={2} placeholder="e.g. next to the pharmacy, call when you arrive" />
         </div>
 
         <fieldset style={{ border: 'none', padding: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
