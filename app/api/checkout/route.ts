@@ -7,9 +7,10 @@ import { checkoutSchema } from '@/lib/validation';
 import { createOrderFromCart, CheckoutError } from '@/lib/orders';
 import { createPaymobPaymentUrl, isPaymobConfigured } from '@/lib/payment/paymob';
 import { scheduleNewOrderNotification } from '@/lib/push/schedule';
-import { clientIp, rateLimit, rateLimitKey } from '@/lib/rate-limit';
+import { rateLimit, rateLimitKey } from '@/lib/rate-limit';
 import { ATTRIBUTION_COOKIE, cleanMetaCookie, fbcFromFbclid, parseAttribution } from '@/lib/meta/attribution';
-import { sendMetaPurchase, siteOrigin } from '@/lib/meta/capi';
+import { isTestContact } from '@/lib/test-orders';
+import { isTrackingBlocked } from '@/lib/meta/tracking-guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -70,6 +71,8 @@ export async function POST(req: NextRequest) {
       metaFbc,
       // Kept for the card-payment Purchase sent later from the Paymob webhook.
       metaUserAgent: userAgent,
+      // Test orders are never reported to Meta (lib/test-orders.ts).
+      isTest: isTrackingBlocked(req.cookies, customer) || isTestContact(input.customerPhone, input.customerEmail),
     });
   } catch (err) {
     if (err instanceof CheckoutError) {
@@ -93,24 +96,11 @@ export async function POST(req: NextRequest) {
   // notify the admin only once Paymob's webhook confirms payment (see
   // app/api/webhooks/paymob/route.ts). Runs after the response is sent, so a
   // slow or failing push service can never delay or break checkout.
+  // The Meta Purchase is NOT sent here: it goes out once, from the order
+  // confirmation page, as a Pixel + Conversions API pair sharing the order
+  // number as event_id (lib/meta/purchase.ts).
   if (input.paymentMethod === 'COD') {
     scheduleNewOrderNotification(order.id);
-
-    // Meta Conversions API Purchase (no-op unless configured). A COD order
-    // counts as a purchase once placed; card orders are sent from the Paymob
-    // webhook once paid. Runs after the response — never delays checkout.
-    const siteUrl = siteOrigin(req.headers);
-    const placedOrder = order;
-    const ip = clientIp(req);
-    after(() =>
-      sendMetaPurchase(placedOrder, {
-        clientIp: ip,
-        userAgent,
-        fbp: metaFbp,
-        fbc: metaFbc,
-        eventSourceUrl: siteUrl ? `${siteUrl}/checkout` : undefined,
-      })
-    );
   }
 
   if (input.paymentMethod === 'PAYMOB_CARD') {
@@ -125,13 +115,12 @@ export async function POST(req: NextRequest) {
           // Validated as present by checkoutSchema's superRefine whenever paymentMethod is PAYMOB_CARD.
           email: input.customerEmail!,
           phone_number: input.customerPhone,
-          // Street and building are required by checkoutSchema; Paymob needs
-          // a non-empty apartment too.
-          street: input.shippingStreet,
+          // One-line address from checkout; Paymob needs every field non-empty.
+          street: input.shippingAddress,
           city: input.shippingGovernorate,
           country: 'EG',
-          apartment: input.shippingApartment || 'NA',
-          building: input.shippingBuilding,
+          apartment: 'NA',
+          building: 'NA',
         },
       });
       // Bind this order to Paymob's numeric order id BEFORE returning the

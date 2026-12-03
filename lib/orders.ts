@@ -4,6 +4,7 @@ import { calculateShippingCost } from '@/lib/shipping';
 import { calculateCartDiscount, type DiscountRule } from '@/lib/promotions';
 import { checkDiscountCode, minSubtotalMessage, redeemDiscountCode } from '@/lib/discount-codes';
 import type { CartWithItems } from '@/lib/cart';
+import { publicImageUrl } from '@/lib/images';
 import type { z } from 'zod';
 import type { checkoutSchema } from '@/lib/validation';
 
@@ -40,6 +41,8 @@ export type OrderAttribution = {
   metaFbp?: string;
   metaFbc?: string;
   metaUserAgent?: string;
+  /** Never reported to Meta — see Order.isTest and lib/test-orders.ts. */
+  isTest?: boolean;
 };
 
 /**
@@ -84,7 +87,9 @@ export async function createOrderFromCart(
       const variant = await tx.productVariant.findUnique({
         where: { id: item.variantId },
         include: {
-          product: { include: { images: { orderBy: { position: 'asc' }, take: 1 }, category: true } },
+          product: {
+            include: { images: { orderBy: { position: 'asc' }, take: 1, select: { id: true, url: true } }, category: true },
+          },
         },
       });
 
@@ -116,7 +121,8 @@ export async function createOrderFromCart(
         variantSize: variant.size,
         variantColor: variant.color,
         sku: variant.sku,
-        imageUrl: variant.product.images[0]?.url ?? null,
+        // A short /img/<id> link, never the inline data: URL of an uploaded photo.
+        imageUrl: variant.product.images[0] ? publicImageUrl(variant.product.images[0]) : null,
         unitPrice: variant.price,
         quantity: item.quantity,
         subtotal: lineSubtotal,
@@ -171,11 +177,8 @@ export async function createOrderFromCart(
         // The City field was dropped from Checkout — derive it from the
         // chosen Delivery Area instead of asking for it twice.
         shippingCity: input.shippingGovernorate,
-        shippingArea: input.shippingArea || null,
-        shippingStreet: input.shippingStreet || null,
-        shippingBuilding: input.shippingBuilding || null,
-        shippingApartment: input.shippingApartment || null,
-        shippingNotes: input.shippingNotes || null,
+        // One-step checkout collects the whole address in one line.
+        shippingStreet: input.shippingAddress,
         subtotal,
         shippingCost,
         discount,
@@ -192,6 +195,7 @@ export async function createOrderFromCart(
         metaFbp: attribution.metaFbp ?? null,
         metaFbc: attribution.metaFbc ?? null,
         metaUserAgent: attribution.metaUserAgent ?? null,
+        isTest: attribution.isTest ?? false,
         items: { create: orderItemsData },
         payments: {
           create: {
@@ -205,6 +209,13 @@ export async function createOrderFromCart(
     });
 
     await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
+    // The abandoned-checkout lead for this cart (if any) became an order.
+    await tx.checkoutLead.updateMany({
+      where: { cartId: cart.id, convertedAt: null },
+      data: { orderId: order.id, convertedAt: new Date() },
+    });
+    // The next things put in this cart get their own InitiateCheckout.
+    await tx.cart.update({ where: { id: cart.id }, data: { initiateCheckoutKey: null } });
 
     return order;
   });

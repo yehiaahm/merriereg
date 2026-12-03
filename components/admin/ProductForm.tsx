@@ -30,6 +30,7 @@ type ProductFormValue = {
   status: 'ACTIVE' | 'DRAFT' | 'ARCHIVED' | 'POS_ONLY';
   categoryId?: string | null;
   sizeChartId?: string | null;
+  modelInfo?: string | null;
   images: ImageForm[];
   variants: VariantForm[];
 };
@@ -89,6 +90,7 @@ export function ProductForm({
   const [status, setStatus] = useState<ProductFormValue['status']>(initial?.status ?? 'DRAFT');
   const [categoryId, setCategoryId] = useState<string>(initial?.categoryId ?? '');
   const [sizeChartId, setSizeChartId] = useState<string>(initial?.sizeChartId ?? '');
+  const [modelInfo, setModelInfo] = useState<string>(initial?.modelInfo ?? '');
   const [newCategoryName, setNewCategoryName] = useState('');
   const [isCreatingCategory, setIsCreatingCategory] = useState(false);
   const [images, setImages] = useState<ImageForm[]>(initial?.images ?? [{ url: '', altText: '', colorValue: '' }]);
@@ -154,6 +156,7 @@ export function ProductForm({
       status,
       categoryId: isCreatingCategory ? undefined : categoryId || null,
       sizeChartId: sizeChartId || null,
+      modelInfo: modelInfo.trim() || null,
       newCategoryName: isCreatingCategory && newCategoryName.trim() ? newCategoryName.trim() : undefined,
       images: images.filter((img) => img.url.trim()).map((img) => ({ url: img.url.trim(), altText: img.altText, colorValue: img.colorValue || undefined })),
       variants: variants.map((v) => ({
@@ -280,6 +283,20 @@ export function ProductForm({
           </select>
           <span style={{ fontSize: 12, color: 'var(--ink-soft)' }}>
             Only verified charts power recommendations. Manage charts under Size Charts.
+          </span>
+        </div>
+        <div className="field">
+          <label htmlFor="modelInfo">Model / fit line (shown under the size guide)</label>
+          <input
+            id="modelInfo"
+            dir="auto"
+            maxLength={160}
+            placeholder="الموديل طوله 180 سم ووزنه 75 كجم ولابس L"
+            value={modelInfo}
+            onChange={(e) => setModelInfo(e.target.value)}
+          />
+          <span style={{ fontSize: 12, color: 'var(--ink-soft)' }}>
+            Optional. Helps shoppers pick a size without asking — e.g. the model&apos;s height and the size they wear.
           </span>
         </div>
       </fieldset>

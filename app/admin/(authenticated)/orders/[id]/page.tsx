@@ -4,6 +4,8 @@ import { getCurrentCustomer } from '@/lib/customer-auth';
 import { formatEGP } from '@/lib/money';
 import { OrderStatusUpdater } from '@/components/admin/OrderStatusUpdater';
 import { DeliveryLocationMap } from '@/components/admin/DeliveryLocationMap';
+import { formatTypedAddress } from '@/lib/address';
+import { OrderTestToggle } from '@/components/admin/OrderTestToggle';
 
 export const metadata = { title: 'Admin — Order Detail' };
 export const dynamic = 'force-dynamic';
@@ -41,6 +43,12 @@ export default async function AdminOrderDetailPage({ params }: { params: Promise
         <OrderStatusUpdater orderId={order.id} status={order.status} />
       </div>
 
+      <OrderTestToggle
+        orderId={order.id}
+        isTest={order.isTest}
+        purchaseSentAt={order.metaPurchaseSentAt ? order.metaPurchaseSentAt.toISOString() : null}
+      />
+
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20, marginBottom: 28 }}>
         <div style={{ border: '1px solid var(--line)', padding: 16 }}>
           <span className="eyebrow">Customer</span>
@@ -51,12 +59,8 @@ export default async function AdminOrderDetailPage({ params }: { params: Promise
         <div style={{ border: '1px solid var(--line)', padding: 16 }}>
           <span className="eyebrow">Delivery Area</span>
           <p style={{ margin: '6px 0', fontSize: 14 }}>{order.shippingGovernorate}</p>
-          {order.shippingStreet && order.shippingBuilding ? (
-            <p style={{ margin: '6px 0', fontSize: 14 }}>
-              {order.shippingStreet}, {order.shippingBuilding}
-              {order.shippingApartment ? `, Apt ${order.shippingApartment}` : ''}
-              {order.shippingArea ? <><br />{order.shippingArea}</> : null}
-            </p>
+          {order.shippingStreet ? (
+            <p style={{ margin: '6px 0', fontSize: 14 }}>{formatTypedAddress(order)}</p>
           ) : order.deliveryAddress ? (
             <p style={{ margin: '6px 0', fontSize: 14 }}>{order.deliveryAddress}</p>
           ) : null}

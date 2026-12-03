@@ -4,7 +4,7 @@ import { cleanMetaCookie, fbcFromFbclid } from '@/lib/meta/attribution';
 
 // Meta Conversions API (server-side events). Sends the same Purchase the
 // browser Pixel sends from the order page, with the same event_id (the order
-// id), and the same InitiateCheckout the checkout page sends (event_id made
+// number — see lib/meta/purchase.ts), and the same InitiateCheckout the checkout page sends (event_id made
 // on the server per page render), so Meta counts each once but still receives
 // it when an ad blocker or a closed tab stops the browser event.
 //
@@ -85,6 +85,11 @@ export type MetaRequestContext = {
   eventSourceUrl?: string;
 };
 
+/** The Purchase event_id shared by the browser Pixel and the Conversions API: the order number. */
+export function purchaseEventId(order: { orderNumber: string }): string {
+  return order.orderNumber;
+}
+
 /** Products after discount, excluding shipping, in EGP — the value both the Pixel and CAPI report. */
 export function purchaseValueEgp(order: { subtotal: number; discount: number }): number {
   return piastresToEgp(Math.max(0, order.subtotal - order.discount));
@@ -117,7 +122,7 @@ export function buildPurchaseEvent(order: PurchaseOrder, ctx: MetaRequestContext
     event_name: 'Purchase',
     event_time: Math.floor(eventTimeMs / 1000),
     // Same id the browser Pixel uses on the order page → Meta de-duplicates.
-    event_id: order.id,
+    event_id: purchaseEventId(order),
     action_source: 'website',
     ...(ctx.eventSourceUrl ? { event_source_url: ctx.eventSourceUrl } : {}),
     user_data: userData,

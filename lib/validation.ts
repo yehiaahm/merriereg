@@ -22,27 +22,44 @@ export const wishlistToggleSchema = z.object({
   productId: z.string().min(1),
 });
 
+/**
+ * Normalises a typed Egyptian mobile number to 01xxxxxxxxx: strips spaces,
+ * dashes and brackets, converts Arabic-Indic / Persian digits (٠١٢ / ۰۱۲ —
+ * common on Arabic phone keyboards) and drops a +20 / 0020 / +2 prefix.
+ * Shared by the checkout form (client) and the server schema.
+ */
+export function normalizePhoneInput(raw: string): string {
+  let v = raw
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[\s\-().]/g, '');
+  if (v.startsWith('+')) v = v.slice(1);
+  if (v.startsWith('00')) v = v.slice(2);
+  // Country code 20, with or without the national 0: 2010… / 20010… → 010…
+  if (/^20\d{10,11}$/.test(v)) v = v.slice(2);
+  // National number typed without its leading 0 (e.g. after +20): 10… → 010…
+  if (/^1[0125]\d{8}$/.test(v)) v = `0${v}`;
+  return v;
+}
+
+export const EG_MOBILE_RE = /^01[0125][0-9]{8}$/;
+
+// One-step checkout: name, phone, area, one address line. Email is optional
+// (required only for online card payment, which Paymob needs).
 export const checkoutSchema = z.object({
-  customerName: z.string().trim().min(2).max(120),
-  customerPhone: z.preprocess((val) => {
-    if (typeof val !== 'string') return val;
-    let cleaned = val.replace(/[\s\-()]/g, '');
-    if (cleaned.startsWith('+20')) cleaned = cleaned.slice(3);
-    else if (cleaned.startsWith('0020')) cleaned = cleaned.slice(4);
-    else if (cleaned.startsWith('+2')) cleaned = cleaned.slice(2);
-    return cleaned;
-  }, z.string().regex(/^01[0125][0-9]{8}$/, 'Enter a valid Egyptian phone number (e.g. 010xxxxxxxx or +2010xxxxxxxx)')),
-  customerEmail: z.string().trim().toLowerCase().email().optional().or(z.literal('')),
-  shippingGovernorate: z.enum(GOVERNORATES as unknown as [string, ...string[]]),
-  // No shippingCity here — it's never collected from the customer (the City
-  // field was dropped from Checkout); lib/orders.ts derives it from
-  // shippingGovernorate. The customer types their address; there is no
-  // location detection or map at checkout.
-  shippingArea: z.string().trim().min(1, 'Enter your area.').max(120),
-  shippingStreet: z.string().trim().min(1, 'Enter your street.').max(200),
-  shippingBuilding: z.string().trim().min(1, 'Enter your building number.').max(60),
-  shippingApartment: z.string().trim().max(60).optional().or(z.literal('')),
-  shippingNotes: z.string().trim().max(500).optional().or(z.literal('')),
+  customerName: z.string().trim().min(2, 'اكتب اسمك').max(120),
+  customerPhone: z.preprocess(
+    (val) => (typeof val === 'string' ? normalizePhoneInput(val) : val),
+    z.string().regex(EG_MOBILE_RE, 'اكتب رقم موبايل مصري صحيح، مثلاً 01012345678')
+  ),
+  customerEmail: z.string().trim().toLowerCase().email('الإيميل مش صحيح').optional().or(z.literal('')),
+  shippingGovernorate: z.enum(GOVERNORATES as unknown as [string, ...string[]], {
+    errorMap: () => ({ message: 'اختار المنطقة' }),
+  }),
+  // Everything else about the address in one line (street, building, floor,
+  // landmark). Stored in Order.shippingStreet; lib/orders.ts derives the city
+  // from shippingGovernorate.
+  shippingAddress: z.string().trim().min(5, 'اكتب العنوان بالتفصيل').max(300),
   paymentMethod: z.enum(['COD', 'PAYMOB_CARD']),
   couponCode: z.string().trim().max(40).optional().or(z.literal('')),
 }).superRefine((data, ctx) => {
@@ -50,10 +67,22 @@ export const checkoutSchema = z.object({
   if (data.paymentMethod === 'PAYMOB_CARD' && !data.customerEmail) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
-      message: 'Email is required for online card payment.',
+      message: 'الإيميل مطلوب للدفع أونلاين',
       path: ['customerEmail'],
     });
   }
+});
+
+// Saved as soon as a valid phone is typed at checkout (abandoned-checkout
+// follow-up). Everything but the phone is optional and best-effort.
+export const checkoutLeadSchema = z.object({
+  customerPhone: z.preprocess(
+    (val) => (typeof val === 'string' ? normalizePhoneInput(val) : val),
+    z.string().regex(EG_MOBILE_RE)
+  ),
+  customerName: z.string().trim().max(120).optional().or(z.literal('')),
+  shippingGovernorate: z.string().trim().max(60).optional().or(z.literal('')),
+  shippingAddress: z.string().trim().max(300).optional().or(z.literal('')),
 });
 
 export const customerSignupSchema = z.object({
@@ -62,12 +91,8 @@ export const customerSignupSchema = z.object({
   password: z.string().min(8).max(72),
   phone: z.preprocess((val) => {
     if (typeof val !== 'string' || val.trim() === '') return undefined;
-    let cleaned = val.replace(/[\s\-()]/g, '');
-    if (cleaned.startsWith('+20')) cleaned = cleaned.slice(3);
-    else if (cleaned.startsWith('0020')) cleaned = cleaned.slice(4);
-    else if (cleaned.startsWith('+2')) cleaned = cleaned.slice(2);
-    return cleaned;
-  }, z.string().regex(/^01[0125][0-9]{8}$/, 'Enter a valid Egyptian phone number (e.g. 010xxxxxxxx or +2010xxxxxxxx)').optional()),
+    return normalizePhoneInput(val);
+  }, z.string().regex(EG_MOBILE_RE, 'Enter a valid Egyptian phone number (e.g. 010xxxxxxxx or +2010xxxxxxxx)').optional()),
 });
 
 export const customerLoginSchema = z.object({
@@ -83,12 +108,8 @@ export const trackOrderSchema = z.object({
   orderNumber: z.string().trim().min(3).max(40).optional().or(z.literal('')),
   phone: z.preprocess((val) => {
     if (typeof val !== 'string') return val;
-    let cleaned = val.replace(/[\s\-()]/g, '');
-    if (cleaned.startsWith('+20')) cleaned = cleaned.slice(3);
-    else if (cleaned.startsWith('0020')) cleaned = cleaned.slice(4);
-    else if (cleaned.startsWith('+2')) cleaned = cleaned.slice(2);
-    return cleaned;
-  }, z.string().regex(/^01[0125][0-9]{8}$/, 'Enter a valid Egyptian phone number (e.g. 010xxxxxxxx or +2010xxxxxxxx)')),
+    return normalizePhoneInput(val);
+  }, z.string().regex(EG_MOBILE_RE, 'Enter a valid Egyptian phone number (e.g. 010xxxxxxxx or +2010xxxxxxxx)')),
 });
 
 export const variantInputSchema = z.object({
@@ -117,6 +138,8 @@ export const productInputSchema = z.object({
   categoryId: z.string().optional().nullable(),
   // Size chart for this product; overrides its category's chart. null/'' = inherit.
   sizeChartId: z.string().optional().nullable(),
+  // "الموديل طوله 180 ولابس L" — shown under the size guide. Optional.
+  modelInfo: z.string().trim().max(160).optional().nullable(),
   newCategoryName: z.string().trim().max(80).optional(),
   images: z
     .array(

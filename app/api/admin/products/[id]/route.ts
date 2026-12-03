@@ -126,6 +126,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         categoryId,
         // Omitted by older clients → leave the assignment untouched.
         ...(input.sizeChartId === undefined ? {} : { sizeChartId: input.sizeChartId || null }),
+        ...(input.modelInfo === undefined ? {} : { modelInfo: input.modelInfo || null }),
       },
       include: { variants: true, images: true, category: true },
     });

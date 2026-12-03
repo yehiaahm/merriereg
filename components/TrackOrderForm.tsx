@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { formatEGP } from '@/lib/money';
 import { OrderStatusTimeline } from '@/components/OrderStatusTimeline';
+import { formatTypedAddress } from '@/lib/address';
 import posthog from 'posthog-js';
 
 type TrackedItem = {
@@ -199,12 +200,8 @@ export function TrackOrderForm() {
               <p style={{ marginTop: 6, fontSize: 14 }}>
                 {selected.shippingGovernorate}
                 <br />
-                {selected.shippingStreet && selected.shippingBuilding ? (
-                  <>
-                    {selected.shippingStreet}, {selected.shippingBuilding}
-                    {selected.shippingApartment ? `, Apt ${selected.shippingApartment}` : ''}
-                    {selected.shippingArea ? `, ${selected.shippingArea}` : ''}
-                  </>
+                {selected.shippingStreet ? (
+                  formatTypedAddress(selected)
                 ) : selected.deliveryAddress ? (
                   selected.deliveryAddress
                 ) : selected.hasDeliveryLocation ? (

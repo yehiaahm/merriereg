@@ -128,13 +128,16 @@ export async function POST(req: NextRequest) {
     // Meta Conversions API Purchase for a now-paid card order (no-op unless
     // configured). This is a server-to-server call with no shopper browser
     // behind it, so it relies on the _fbp/_fbc ids and user agent saved on the
-    // order at checkout. Same event_id (order id) as the order page's browser Pixel.
+    // order at checkout. Same event_id (order number) as the order page's
+    // browser Pixel + server event, so Meta keeps one. It's a backstop for a
+    // shopper who never comes back from the payment page; skipped for test
+    // orders and once the confirmation page has already reported it.
     const orderId = order.id;
     const siteUrl = siteOrigin(req.headers);
     after(async () => {
       try {
         const paid = await prisma.order.findUnique({ where: { id: orderId }, include: { items: true } });
-        if (!paid) return;
+        if (!paid || paid.isTest || paid.metaPurchaseSentAt) return;
         await sendMetaPurchase(paid, {
           userAgent: paid.metaUserAgent ?? undefined,
           fbp: paid.metaFbp,

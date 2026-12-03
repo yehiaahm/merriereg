@@ -6,6 +6,8 @@ import { VariantSelector } from '@/components/VariantSelector';
 import { WishlistButton } from '@/components/WishlistButton';
 import { MetaEvent } from '@/components/MetaEvent';
 import { piastresToEgp } from '@/lib/money';
+import { SizeGuide } from '@/components/SizeGuide';
+import { WhatsAppButton } from '@/components/WhatsAppButton';
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -49,6 +51,8 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
         variants={product.variants}
         images={product.images}
         sizeChart={sizeChart}
+        modelInfo={product.modelInfo}
+        sizeGuide={<SizeGuide chart={sizeChart} modelInfo={product.modelInfo} productName={product.name} />}
       />
 
       <div style={{ marginTop: 20 }}>
@@ -59,6 +63,9 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
         <h2 style={{ fontSize: 22, marginBottom: 12 }}>Description</h2>
         <p style={{ color: 'var(--ink-soft)', lineHeight: 1.7, whiteSpace: 'pre-line' }}>{product.description}</p>
       </section>
+
+      {/* Fixed WhatsApp button for size questions. */}
+      <WhatsAppButton message={`مساء الخير، عندي سؤال عن مقاس ${product.name}`} label="سؤال عن المقاس؟" />
     </main>
   );
 }

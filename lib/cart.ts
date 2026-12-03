@@ -1,5 +1,6 @@
 import { cookies } from 'next/headers';
 import { prisma } from '@/lib/prisma';
+import { withPublicImageUrls } from '@/lib/images';
 
 const CART_COOKIE = 'merrier_cart_id';
 const CART_COOKIE_MAX_AGE = 60 * 60 * 24 * 60; // 60 days
@@ -20,7 +21,19 @@ export const cartInclude = {
 export type CartWithItems = NonNullable<Awaited<ReturnType<typeof getCartById>>>;
 
 export async function getCartById(cartId: string) {
-  return prisma.cart.findUnique({ where: { id: cartId }, include: cartInclude });
+  const cart = await prisma.cart.findUnique({ where: { id: cartId }, include: cartInclude });
+  if (!cart) return null;
+  // Uploaded photos become /img/<id> links instead of inline base64.
+  return {
+    ...cart,
+    items: cart.items.map((item) => ({
+      ...item,
+      variant: {
+        ...item.variant,
+        product: { ...item.variant.product, images: withPublicImageUrls(item.variant.product.images) },
+      },
+    })),
+  };
 }
 
 /** Reads the cart referenced by the visitor's cookie, if any. Does not create one. */

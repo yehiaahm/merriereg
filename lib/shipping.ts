@@ -77,3 +77,62 @@ export const GOVERNORATES = SHIPPING_ZONES.flatMap((zone) => zone.locations);
 export function calculateShippingCost(location: string): number {
   return LOCATION_TO_RATE.get(location) ?? SHIPPING_ZONES[1].rate;
 }
+
+// Arabic names shown at checkout next to the English value that is stored on
+// the order (the stored value stays English so admin, courier and existing
+// orders are unaffected).
+export const LOCATION_LABELS_AR: Record<(typeof GOVERNORATES)[number], string> = {
+  Cairo: 'القاهرة',
+  Giza: 'الجيزة',
+  Madinaty: 'مدينتي',
+  'El Shorouk': 'الشروق',
+  Rehab: 'الرحاب',
+  'Mostakbal City': 'مستقبل سيتي',
+  'Hadayek October': 'حدائق أكتوبر',
+  'Sheikh Zayed': 'الشيخ زايد',
+  'Hadayek El Ahram': 'حدائق الأهرام',
+  'El Obour': 'العبور',
+  Alexandria: 'الإسكندرية',
+  Sharqia: 'الشرقية',
+  Gharbia: 'الغربية',
+  Mansoura: 'المنصورة',
+  Dakahlia: 'الدقهلية',
+  Damietta: 'دمياط',
+  'Kafr El Sheikh': 'كفر الشيخ',
+  Qalyubia: 'القليوبية',
+  Monufia: 'المنوفية',
+  Beheira: 'البحيرة',
+  Suez: 'السويس',
+  'Port Said': 'بورسعيد',
+  Ismailia: 'الإسماعيلية',
+  Badrashin: 'البدرشين',
+  Hawamdeya: 'الحوامدية',
+  Shubramant: 'شبرامنت',
+  'Beni Suef': 'بني سويف',
+  Fayoum: 'الفيوم',
+  Minya: 'المنيا',
+  Asyut: 'أسيوط',
+  Sohag: 'سوهاج',
+  Qena: 'قنا',
+  Luxor: 'الأقصر',
+  Aswan: 'أسوان',
+  Matrouh: 'مطروح',
+  'North Coast': 'الساحل الشمالي',
+  'New Valley': 'الوادي الجديد',
+  Hurghada: 'الغردقة',
+  'Red Sea': 'البحر الأحمر',
+  'Sharm El Sheikh': 'شرم الشيخ',
+  'South Sinai': 'جنوب سيناء',
+  'North Sinai': 'شمال سيناء',
+};
+
+export const ZONE_LABELS_AR: Record<(typeof SHIPPING_ZONES)[number]['id'], string> = {
+  CAIRO_GIZA_NEW_CITIES: 'القاهرة والجيزة والمدن الجديدة',
+  DELTA_CANAL: 'الدلتا والقناة',
+  UPPER_EGYPT: 'الصعيد',
+  REMOTE_BORDER: 'المناطق البعيدة والحدودية',
+};
+
+export function isKnownLocation(location: string): boolean {
+  return LOCATION_TO_RATE.has(location);
+}

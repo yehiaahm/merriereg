@@ -1,22 +1,20 @@
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
+import { after } from 'next/server';
+import { cookies, headers } from 'next/headers';
 import { prisma } from '@/lib/prisma';
 import { formatEGP, piastresToEgp } from '@/lib/money';
 import { getCurrentCustomer } from '@/lib/customer-auth';
 import { OrderStatusTimeline } from '@/components/OrderStatusTimeline';
 import { MetaEvent } from '@/components/MetaEvent';
-import { purchaseValueEgp } from '@/lib/meta/capi';
+import { purchaseEventId, purchaseValueEgp, sendMetaPurchase, siteOrigin } from '@/lib/meta/capi';
+import { claimPurchaseReport, purchaseIsReportable } from '@/lib/meta/purchase';
+import { isTrackingBlocked } from '@/lib/meta/tracking-guard';
+import { clientIpFromHeaders } from '@/lib/rate-limit';
+import { formatTypedAddress } from '@/lib/address';
+import { COD_TEXT_AR, DELIVERY_TEXT_AR, EXCHANGE_TEXT_AR, POLICY_PATH } from '@/lib/store-policy';
 
 export const metadata = { title: 'Order Confirmation' };
-
-// Only report a Purchase to Meta when the order really counts as one (COD is
-// placed on submit; a card order once Paymob marks it PAID) and the page is
-// being seen right after checkout — not when someone reopens an old link.
-const PURCHASE_EVENT_WINDOW_MS = 24 * 60 * 60 * 1000;
-function shouldReportPurchase(order: { paymentMethod: string; paymentStatus: string; createdAt: Date }): boolean {
-  const counts = order.paymentMethod === 'COD' || order.paymentStatus === 'PAID';
-  return counts && Date.now() - order.createdAt.getTime() < PURCHASE_EVENT_WINDOW_MS;
-}
 export const dynamic = 'force-dynamic';
 
 export default async function OrderConfirmationPage({
@@ -40,15 +38,34 @@ export default async function OrderConfirmationPage({
   // that customer — only they may view the page, even via a direct link.
   // Guest orders (customerId null) have no account to check against, so the
   // unguessable order id remains the access control there, same as before.
+  const [viewer, cookieStore, h] = await Promise.all([getCurrentCustomer(), cookies(), headers()]);
   if (order.customerId) {
-    const customer = await getCurrentCustomer();
-    if (!customer || customer.id !== order.customerId) {
+    if (!viewer || viewer.id !== order.customerId) {
       notFound();
     }
   }
 
-  const hasManualAddress = !!(order.shippingStreet && order.shippingBuilding);
-  const reportPurchase = shouldReportPurchase(order);
+  const typedAddress = formatTypedAddress(order);
+
+  // Purchase → Meta, once per order (see lib/meta/purchase.ts). An admin (or a
+  // mr_notrack browser) opening a customer's confirmation link never claims it.
+  let reportPurchase = false;
+  if (purchaseIsReportable(order) && !isTrackingBlocked(cookieStore, viewer)) {
+    reportPurchase = await claimPurchaseReport(order.id);
+    if (reportPurchase) {
+      const siteUrl = siteOrigin(h);
+      const ctx = {
+        clientIp: clientIpFromHeaders(h),
+        userAgent: h.get('user-agent')?.slice(0, 500) || order.metaUserAgent || undefined,
+        fbp: cookieStore.get('_fbp')?.value ?? order.metaFbp,
+        fbc: cookieStore.get('_fbc')?.value ?? order.metaFbc,
+        eventSourceUrl: siteUrl ? `${siteUrl}/order/${order.id}` : undefined,
+      };
+      const placed = order;
+      // After the response: never slows the page.
+      after(() => sendMetaPurchase(placed, ctx));
+    }
+  }
   const hasDeliveryLocation = order.deliveryLat !== null && order.deliveryLng !== null;
 
   return (
@@ -57,7 +74,7 @@ export default async function OrderConfirmationPage({
         <MetaEvent
           event="Purchase"
           // Same id as the server-side Conversions API event → Meta counts it once.
-          eventId={order.id}
+          eventId={purchaseEventId(order)}
           onceKey={`purchase_${order.id}`}
           params={{
             content_type: 'product',
@@ -103,12 +120,8 @@ export default async function OrderConfirmationPage({
           <p style={{ marginTop: 6, fontSize: 14 }}>
             {order.shippingGovernorate}
             <br />
-            {hasManualAddress ? (
-              <>
-                {order.shippingStreet}, {order.shippingBuilding}
-                {order.shippingApartment ? `, Apt ${order.shippingApartment}` : ''}
-                {order.shippingArea ? `, ${order.shippingArea}` : ''}
-              </>
+            {typedAddress ? (
+              typedAddress
             ) : order.deliveryAddress ? (
               order.deliveryAddress
             ) : hasDeliveryLocation ? (
@@ -135,6 +148,13 @@ export default async function OrderConfirmationPage({
         <div>Shipping: {formatEGP(order.shippingCost)}</div>
         <div style={{ fontWeight: 700, fontSize: 18 }}>Total: {formatEGP(order.total)}</div>
       </div>
+
+      <p dir="rtl" style={{ marginTop: 28, fontSize: 13, color: 'var(--ink-soft)', textAlign: 'right' }}>
+        {COD_TEXT_AR} · {DELIVERY_TEXT_AR} · {EXCHANGE_TEXT_AR} —{' '}
+        <Link href={POLICY_PATH} style={{ color: 'var(--ink)', textDecoration: 'underline' }}>
+          سياسة الاستبدال والاسترجاع
+        </Link>
+      </p>
 
       <div style={{ marginTop: 40 }}>
         <Link href="/products" className="btn btn-outline">

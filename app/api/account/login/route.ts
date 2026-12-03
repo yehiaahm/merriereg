@@ -3,6 +3,7 @@ import { customerLoginSchema } from '@/lib/validation';
 import { verifyPassword, setCustomerSessionCookie } from '@/lib/customer-auth';
 import { prisma } from '@/lib/prisma';
 import { rateLimit, isBlocked, recordFailure, clearFailures } from '@/lib/rate-limit';
+import { NO_TRACK_COOKIE } from '@/lib/test-orders';
 
 const ACCOUNT_FAIL_LIMIT = 8;
 const ACCOUNT_FAIL_WINDOW_MS = 15 * 60 * 1000;
@@ -39,7 +40,7 @@ export async function POST(req: NextRequest) {
   clearFailures('login-fail', email);
   await setCustomerSessionCookie(customer.id, customer.isAdmin);
 
-  return NextResponse.json({
+  const res = NextResponse.json({
     ok: true,
     customer: {
       id: customer.id,
@@ -48,6 +49,17 @@ export async function POST(req: NextRequest) {
       isAdmin: customer.isAdmin,
     },
   });
+  // An admin's browser never reports to Meta, even after signing out (their
+  // own visits and test orders would otherwise train the ads on the owner).
+  if (customer.isAdmin) {
+    res.cookies.set(NO_TRACK_COOKIE, '1', {
+      path: '/',
+      maxAge: 60 * 60 * 24 * 365,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+    });
+  }
+  return res;
 }
 
 // A well-formed scrypt hash of a random value, used only to equalise timing.

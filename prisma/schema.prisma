@@ -107,6 +107,8 @@ model Product {
   // Overrides the category's size chart for this product.
   sizeChartId   String?
   sizeChart     SizeChart?       @relation(fields: [sizeChartId], references: [id], onDelete: SetNull)
+  // Shown under the size guide, e.g. "الموديل طوله 180 ولابس L". Optional.
+  modelInfo     String?
   images        ProductImage[]
   variants      ProductVariant[]
   wishlistItems WishlistItem[]
@@ -156,6 +158,10 @@ model ProductVariant {
 
 model Cart {
   id        String     @id @default(cuid())
+  // Fingerprint of the cart contents InitiateCheckout was last reported for
+  // (see lib/meta/checkout-once.ts): refreshing /checkout, or coming back to
+  // it with the same items, never reports it again.
+  initiateCheckoutKey String?
   items     CartItem[]
   createdAt DateTime   @default(now())
   updatedAt DateTime   @updatedAt
@@ -317,6 +323,16 @@ model Order {
   metaFbc       String?
   metaUserAgent String?
 
+  // Test orders are never reported to Meta. Set automatically when the order
+  // is placed by an admin account, from a phone/email in TEST_ORDER_PHONES /
+  // TEST_ORDER_EMAILS, or from a browser carrying the mr_notrack cookie; can
+  // also be toggled by hand in Admin → Orders.
+  isTest Boolean @default(false)
+  // Claimed atomically, once, when the Purchase is reported to Meta (browser
+  // Pixel + Conversions API with the same event_id = orderNumber) from the
+  // order confirmation page. Refreshing that page never sends it again.
+  metaPurchaseSentAt DateTime?
+
   items    OrderItem[]
   payments Payment[]
 
@@ -348,6 +364,31 @@ model OrderItem {
   subtotal     Int
 
   @@index([orderId])
+}
+
+// A shopper who typed a valid phone number at checkout — saved the moment it
+// is typed, so the team can call / WhatsApp people who started checkout and
+// stopped (Admin → Abandoned checkouts). One row per cart; set orderId once
+// that cart becomes an order.
+model CheckoutLead {
+  id          String    @id @default(cuid())
+  cartId      String    @unique
+  phone       String
+  name        String?
+  governorate String?
+  address     String?
+  // Snapshot of the cart: [{ name, size, color, quantity, unitPrice }] (piastres).
+  items       Json      @default("[]")
+  subtotal    Int       @default(0)
+  orderId     String?
+  convertedAt DateTime?
+  // Set from the admin list once someone has called / messaged them.
+  contactedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([convertedAt, updatedAt])
+  @@index([phone])
 }
 
 model Payment {

@@ -27,6 +27,19 @@ declare global {
 
 let initialised = false;
 
+/**
+ * True when this browser must never report to Meta: the mr_notrack cookie is
+ * set for admins at sign-in, or by visiting any page with ?notrack=1 (handy
+ * on the owner's phone for test orders). Mirrors lib/meta/tracking-guard.ts.
+ */
+export function isTrackingOptedOut(): boolean {
+  try {
+    return /(?:^|;\s*)mr_notrack=1(?:;|$)/.test(document.cookie);
+  } catch {
+    return false;
+  }
+}
+
 export function isAdminPath(pathname: string): boolean {
   return pathname === '/admin' || pathname.startsWith('/admin/');
 }
@@ -121,7 +134,7 @@ export type MetaEventParams = {
 export function trackMeta(event: MetaEventName, params?: MetaEventParams, eventId?: string): void {
   try {
     // Never track the admin area, even if a tab navigated there client-side.
-    if (typeof window === 'undefined' || isAdminPath(window.location.pathname)) return;
+    if (typeof window === 'undefined' || isAdminPath(window.location.pathname) || isTrackingOptedOut()) return;
     if (!ensureMetaPixel() || !window.fbq) return;
     if (eventId) window.fbq('track', event, params ?? {}, { eventID: eventId });
     else if (params) window.fbq('track', event, params);

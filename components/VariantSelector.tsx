@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
-import { formatEGP, piastresToEgp } from '@/lib/money';
+import { formatEGP, formatEgpAr, piastresToEgp } from '@/lib/money';
 import { useToast } from '@/components/AddToCartError';
 import { flyToCart } from '@/lib/fly-to-cart';
 import { SizeFinder } from '@/components/SizeFinder';
@@ -12,6 +13,8 @@ import type { SizeChartData } from '@/lib/sizing/measurements';
 import posthog from 'posthog-js';
 import { trackMeta } from '@/lib/meta/pixel-client';
 import { SHIPPING_ZONES } from '@/lib/shipping';
+import { COD_TEXT_AR, DELIVERY_TEXT_AR, EXCHANGE_TEXT_AR, POLICY_PATH } from '@/lib/store-policy';
+import { SIZE_GUIDE_ID } from '@/components/SizeGuide';
 
 // Delivery facts shown next to Buy Now, derived from the real shipping table
 // (lib/shipping.ts) so they can never drift from what checkout charges.
@@ -48,12 +51,18 @@ export function VariantSelector({
   variants,
   images,
   sizeChart = null,
+  modelInfo = null,
+  sizeGuide = null,
 }: {
   productName: string;
   variants: Variant[];
   images: ProductImage[];
   // Verified size chart for this product, or null when there isn't one.
   sizeChart?: SizeChartData | null;
+  // "الموديل طوله 180 ولابس L", shown next to the sizes.
+  modelInfo?: string | null;
+  // The size table (components/SizeGuide.tsx), rendered under the buttons.
+  sizeGuide?: ReactNode;
 }) {
   const router = useRouter();
   const { show, Toast } = useToast();
@@ -252,6 +261,13 @@ export function VariantSelector({
               )}
             </div>
           )}
+          {/* Shipping cost and delivery time right under the price — no need to ask. */}
+          <p dir="rtl" lang="ar" className="pd-ship">
+            🚚 الشحن {formatEgpAr(LOCAL_SHIPPING.rate)} للقاهرة والجيزة، ومن {formatEgpAr(MIN_OTHER_RATE)} لـ{' '}
+            {formatEgpAr(MAX_OTHER_RATE)} لباقي المحافظات
+            <br />
+            {DELIVERY_TEXT_AR} · {COD_TEXT_AR}
+          </p>
         </div>
 
         <div>
@@ -335,9 +351,15 @@ export function VariantSelector({
           </div>
           {sizeError && (
             <p role="alert" style={{ color: 'var(--danger)', fontSize: 13, fontWeight: 700, margin: '8px 0 0' }}>
-              Choose your size first.
+              Choose your size first — اختار المقاس الأول
             </p>
           )}
+          <p dir="rtl" lang="ar" className="pd-size-help">
+            {modelInfo && <span>{modelInfo} · </span>}
+            <a href={`#${SIZE_GUIDE_ID}`} className="pd-link">
+              دليل المقاسات بالسنتيمتر
+            </a>
+          </p>
         </div>
 
         <div style={{ fontSize: 13, fontWeight: 700 }}>
@@ -369,30 +391,33 @@ export function VariantSelector({
                 +
               </button>
             </div>
-            <button
-              className="btn btn-outline"
-              style={{ flex: 1 }}
-              disabled={isOutOfStock || adding || buying}
-              onClick={() => handleAddToCart(false)}
-            >
-              {adding ? 'Adding…' : isOutOfStock ? 'Out of Stock' : 'Add to Cart'}
-            </button>
+            {isOutOfStock && (
+              <span style={{ flex: 1, fontWeight: 700, color: 'var(--danger)' }}>Out of stock — خلصت</span>
+            )}
           </div>
 
           {!isOutOfStock && (
-            <button
-              className="btn btn-primary"
-              style={{ width: '100%' }}
-              disabled={buying || adding}
-              onClick={() => handleAddToCart(true)}
-            >
-              {buying ? 'Processing…' : 'Buy Now'}
-            </button>
+            // "Order now" goes straight to the one-step checkout; "Add to cart"
+            // keeps shopping. Side by side, order now first (right in RTL).
+            <div dir="rtl" className="pd-buy-row">
+              <button
+                className="btn btn-primary pd-buy-now"
+                disabled={buying || adding}
+                onClick={() => handleAddToCart(true)}
+              >
+                {buying ? 'لحظة…' : 'اطلب دلوقتي'}
+              </button>
+              <button className="btn btn-outline pd-add" disabled={adding || buying} onClick={() => handleAddToCart(false)}>
+                {adding ? 'بنضيف…' : 'أضف للسلة'}
+              </button>
+            </div>
           )}
         </div>
 
         <ul
           aria-label="Delivery and payment"
+          dir="rtl"
+          lang="ar"
           style={{
             listStyle: 'none',
             margin: 0,
@@ -405,13 +430,20 @@ export function VariantSelector({
           }}
         >
           <li>
-            <strong>Cash on Delivery</strong> — pay when your order arrives.
+            <strong>{COD_TEXT_AR}</strong> — بتدفع لما الأوردر يوصلك
           </li>
           <li>
-            <strong>Delivery to all governorates.</strong> Shipping {formatEGP(LOCAL_SHIPPING.rate)} in{' '}
-            {LOCAL_SHIPPING.label}, {formatEGP(MIN_OTHER_RATE)}–{formatEGP(MAX_OTHER_RATE)} elsewhere.
+            <strong>{DELIVERY_TEXT_AR}</strong> لكل المحافظات
+          </li>
+          <li>
+            <strong>{EXCHANGE_TEXT_AR}</strong> —{' '}
+            <Link href={POLICY_PATH} className="pd-link">
+              سياسة الاستبدال والاسترجاع
+            </Link>
           </li>
         </ul>
+
+        {sizeGuide}
 
         {selectedVariant && (
           <p style={{ fontSize: 12, color: 'var(--ink-soft)' }}>SKU: {selectedVariant.sku}</p>

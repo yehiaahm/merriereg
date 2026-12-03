@@ -13,6 +13,10 @@ import {
 } from '../../lib/meta/attribution';
 import { buildInitiateCheckoutEvent, buildPurchaseEvent, normalizeEgyptPhone, siteOrigin } from '../../lib/meta/capi';
 import { isAdminPath } from '../../lib/meta/pixel-client';
+import { purchaseIsReportable } from '../../lib/meta/purchase';
+import { cartFingerprint } from '../../lib/meta/checkout-once';
+import { isTestContact } from '../../lib/test-orders';
+import { checkoutSchema, normalizePhoneInput } from '../../lib/validation';
 
 const sha = (v: string) => createHash('sha256').update(v).digest('hex');
 
@@ -89,7 +93,8 @@ describe('conversions api payload', () => {
       1_700_000_000_000
     );
     assert.equal(event.event_name, 'Purchase');
-    assert.equal(event.event_id, 'ord_1');
+    // event_id is the order number — the same id the browser Pixel sends.
+    assert.equal(event.event_id, 'MR261119-12345678');
     assert.equal(event.event_time, 1_700_000_000);
     assert.equal(event.custom_data.value, 899);
     assert.equal(event.custom_data.currency, 'EGP');
@@ -205,5 +210,98 @@ describe('siteOrigin', () => {
         else process.env[k] = v;
       }
     }
+  });
+});
+
+describe('one Purchase per order', () => {
+  const base = {
+    id: 'o1',
+    paymentMethod: 'COD',
+    paymentStatus: 'PENDING',
+    createdAt: new Date(1_700_000_000_000),
+    isTest: false,
+    metaPurchaseSentAt: null as Date | null,
+  };
+  const now = 1_700_000_000_000 + 60_000;
+
+  test('a fresh COD order is reportable', () => {
+    assert.equal(purchaseIsReportable(base, now), true);
+  });
+  test('never again once reported (refresh of the confirmation page)', () => {
+    assert.equal(purchaseIsReportable({ ...base, metaPurchaseSentAt: new Date(now) }, now), false);
+  });
+  test('test orders are never reported', () => {
+    assert.equal(purchaseIsReportable({ ...base, isTest: true }, now), false);
+  });
+  test('card orders only once paid', () => {
+    assert.equal(purchaseIsReportable({ ...base, paymentMethod: 'PAYMOB_CARD' }, now), false);
+    assert.equal(purchaseIsReportable({ ...base, paymentMethod: 'PAYMOB_CARD', paymentStatus: 'PAID' }, now), true);
+  });
+  test('an old link reopened a day later is not reported', () => {
+    assert.equal(purchaseIsReportable(base, now + 25 * 60 * 60 * 1000), false);
+  });
+});
+
+describe('InitiateCheckout once per cart contents', () => {
+  test('same items in any order give the same fingerprint', () => {
+    const a = cartFingerprint([{ variantId: 'v1', quantity: 1 }, { variantId: 'v2', quantity: 2 }]);
+    const b = cartFingerprint([{ variantId: 'v2', quantity: 2 }, { variantId: 'v1', quantity: 1 }]);
+    assert.equal(a, b);
+  });
+  test('changing an item or a quantity is a new checkout', () => {
+    const a = cartFingerprint([{ variantId: 'v1', quantity: 1 }]);
+    assert.notEqual(a, cartFingerprint([{ variantId: 'v1', quantity: 2 }]));
+    assert.notEqual(a, cartFingerprint([{ variantId: 'v3', quantity: 1 }]));
+  });
+});
+
+describe('test orders', () => {
+  test('matches TEST_ORDER_PHONES / TEST_ORDER_EMAILS in any format', () => {
+    const prev = { p: process.env.TEST_ORDER_PHONES, e: process.env.TEST_ORDER_EMAILS };
+    try {
+      process.env.TEST_ORDER_PHONES = '+20 101 234 5678, 01198765432';
+      process.env.TEST_ORDER_EMAILS = 'Owner@Example.com';
+      assert.equal(isTestContact('01012345678', null), true);
+      assert.equal(isTestContact('٠١١٩٨٧٦٥٤٣٢', null), true);
+      assert.equal(isTestContact('01000000000', 'owner@example.com '), true);
+      assert.equal(isTestContact('01000000000', 'someone@example.com'), false);
+    } finally {
+      for (const [k, v] of [['TEST_ORDER_PHONES', prev.p], ['TEST_ORDER_EMAILS', prev.e]] as const) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
+  });
+});
+
+describe('one-step checkout input', () => {
+  test('normalises Arabic digits and +20 prefixes', () => {
+    assert.equal(normalizePhoneInput('٠١٠١٢٣٤٥٦٧٨'), '01012345678');
+    assert.equal(normalizePhoneInput('+20 10 1234 5678'), '01012345678');
+    assert.equal(normalizePhoneInput('201012345678'), '01012345678');
+    assert.equal(normalizePhoneInput('010-1234-5678'), '01012345678');
+  });
+  test('accepts the 4 fields with no email (COD)', () => {
+    const r = checkoutSchema.safeParse({
+      customerName: 'Ahmed Ali',
+      customerPhone: '01012345678',
+      shippingGovernorate: 'Cairo',
+      shippingAddress: '12 شارع عباس العقاد، عمارة 5، الدور 3',
+      paymentMethod: 'COD',
+    });
+    assert.equal(r.success, true);
+  });
+  test('rejects a missing area or a too-short address, naming the field', () => {
+    const r = checkoutSchema.safeParse({
+      customerName: 'Ahmed',
+      customerPhone: '01012345678',
+      shippingGovernorate: '',
+      shippingAddress: 'x',
+      paymentMethod: 'COD',
+    });
+    assert.equal(r.success, false);
+    const fields = r.success ? [] : r.error.issues.map((i) => i.path[0]);
+    assert.ok(fields.includes('shippingGovernorate'));
+    assert.ok(fields.includes('shippingAddress'));
   });
 });

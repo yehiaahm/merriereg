@@ -94,11 +94,7 @@ async function runTests() {
     customerPhone: '01012345678',
     customerEmail: 'yahia@merrier.test',
     shippingGovernorate: 'Cairo',
-    shippingArea: 'Fifth Settlement',
-    shippingStreet: 'Road 90',
-    shippingBuilding: 'B12',
-    shippingApartment: '4',
-    shippingNotes: 'Leave with reception if not home',
+    shippingAddress: 'Road 90 B12, Fifth Settlement',
     paymentMethod: 'COD',
   });
 
@@ -137,11 +133,7 @@ async function runTests() {
       customerPhone: '01123456789',
       customerEmail: 'oversell@merrier.test',
       shippingGovernorate: 'Giza',
-      shippingArea: 'Shooting Club',
-      shippingStreet: 'Mossadak St',
-      shippingBuilding: '10',
-      shippingApartment: '',
-      shippingNotes: '',
+      shippingAddress: 'Mossadak St 10, Shooting Club',
       paymentMethod: 'COD',
     });
   } catch (err) {
@@ -177,11 +169,7 @@ async function runTests() {
     customerPhone: '01234567890',
     customerEmail: 'cancel@merrier.test',
     shippingGovernorate: 'Alexandria',
-    shippingArea: 'Sidi Gaber',
-    shippingStreet: 'Corniche',
-    shippingBuilding: '5',
-    shippingApartment: '',
-    shippingNotes: '',
+    shippingAddress: 'Corniche 5, Sidi Gaber',
     paymentMethod: 'COD',
   });
 

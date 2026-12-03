@@ -4,7 +4,8 @@ import { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { formatEGP } from '@/lib/money';
+import { formatEGP, piastresToEgp } from '@/lib/money';
+import { trackMeta } from '@/lib/meta/pixel-client';
 import { useWishlistToggle } from '@/components/useWishlistToggle';
 import { useToast } from '@/components/AddToCartError';
 import { flyToCart } from '@/lib/fly-to-cart';
@@ -19,6 +20,7 @@ type CardVariant = {
   compareAtPrice: number | null;
   stock: number;
   active: boolean;
+  sku?: string;
 };
 
 type CardProduct = {
@@ -107,6 +109,16 @@ export function ProductCard({
         show(data.error ?? 'Could not add to cart.', 'error');
         return;
       }
+      // Quick add counts as AddToCart too (it used to skip Meta entirely, so
+      // checkouts started looked higher than add-to-carts).
+      trackMeta('AddToCart', {
+        content_type: 'product',
+        content_ids: variant.sku ? [variant.sku] : [],
+        content_name: product.name,
+        contents: variant.sku ? [{ id: variant.sku, quantity: 1, item_price: piastresToEgp(variant.price) }] : [],
+        value: piastresToEgp(variant.price),
+        currency: 'EGP',
+      });
       posthog.capture('product_added_to_cart', {
         product_slug: product.slug,
         product_category: product.category?.name ?? null,

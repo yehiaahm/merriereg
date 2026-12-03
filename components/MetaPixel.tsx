@@ -26,6 +26,16 @@ export function MetaPixel() {
 
   useEffect(() => {
     try {
+      // ?notrack=1 marks this browser as the owner's: no Meta events, and its
+      // orders are saved as test orders. ?notrack=0 undoes it.
+      const notrack = new URLSearchParams(search).get('notrack');
+      if (notrack === '1' || notrack === '0') {
+        const secure = window.location.protocol === 'https:' ? '; Secure' : '';
+        document.cookie =
+          notrack === '1'
+            ? `mr_notrack=1; Max-Age=${60 * 60 * 24 * 365}; Path=/; SameSite=Lax${secure}`
+            : `mr_notrack=; Max-Age=0; Path=/; SameSite=Lax${secure}`;
+      }
       const attribution = attributionFromSearch(search);
       if (attribution) {
         const maxAge = ATTRIBUTION_MAX_AGE_DAYS * 24 * 60 * 60;

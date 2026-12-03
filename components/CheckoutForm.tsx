@@ -1,12 +1,12 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { formatEGP } from '@/lib/money';
-import { SHIPPING_ZONES, calculateShippingCost } from '@/lib/shipping';
+import { formatEGP, formatEgpAr } from '@/lib/money';
+import { SHIPPING_ZONES, LOCATION_LABELS_AR, ZONE_LABELS_AR, calculateShippingCost } from '@/lib/shipping';
 import { calculateCartDiscount, describeDiscountRule, type DiscountRule } from '@/lib/promotions';
-import { DeliveryAddressFields } from '@/components/DeliveryAddressFields';
+import { EG_MOBILE_RE, normalizePhoneInput } from '@/lib/validation';
+import { COD_TEXT_AR, DELIVERY_TEXT_AR, EXCHANGE_TEXT_AR, POLICY_PATH } from '@/lib/store-policy';
 import posthog from 'posthog-js';
 
 type CartItem = {
@@ -22,16 +22,9 @@ type CartItem = {
 
 export type CheckoutOffer = { rule: DiscountRule; label: string };
 
-// Mirrors checkoutSchema's phone rule (lib/validation.ts) so a typo is flagged
-// next to the field before submitting; the server still validates.
-const EG_PHONE = /^01[0125][0-9]{8}$/;
-function cleanPhone(raw: string): string {
-  let v = raw.replace(/[\s\-()]/g, '');
-  if (v.startsWith('+20')) v = v.slice(3);
-  else if (v.startsWith('0020')) v = v.slice(4);
-  else if (v.startsWith('+2')) v = v.slice(2);
-  return v;
-}
+type FieldName = 'customerName' | 'customerPhone' | 'shippingGovernorate' | 'shippingAddress' | 'customerEmail';
+
+const FIELD_ORDER: FieldName[] = ['customerName', 'customerPhone', 'shippingGovernorate', 'shippingAddress', 'customerEmail'];
 
 function FieldError({ id, message }: { id: string; message?: string }) {
   if (!message) return null;
@@ -42,6 +35,13 @@ function FieldError({ id, message }: { id: string; message?: string }) {
   );
 }
 
+/**
+ * One-step checkout: name, WhatsApp number, area (from a list) and one
+ * address line. Email is optional (shown on request, required only for card
+ * payment). Shipping and the total update the moment an area is picked.
+ * The phone number is saved as soon as it's valid (abandoned-checkout
+ * follow-up — app/api/checkout/lead).
+ */
 export function CheckoutForm({
   items,
   subtotal,
@@ -55,20 +55,25 @@ export function CheckoutForm({
   offers: CheckoutOffer[];
   customer: { name: string; email: string; phone: string | null } | null;
 }) {
-  const router = useRouter();
-  const [governorate, setGovernorate] = useState('Cairo');
+  const [name, setName] = useState(customer?.name ?? '');
+  const [phone, setPhone] = useState(customer?.phone ?? '');
+  const [governorate, setGovernorate] = useState('');
+  const [address, setAddress] = useState('');
+  const [email, setEmail] = useState(customer?.email ?? '');
+  const [showEmail, setShowEmail] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<'COD' | 'PAYMOB_CARD'>('COD');
-  // The code currently applied to this order (null = none). Offers carry their
-  // rule so they apply instantly; typed codes are checked by the server first.
+
+  const [showPromo, setShowPromo] = useState(false);
   const [appliedRule, setAppliedRule] = useState<DiscountRule | null>(null);
   const [codeInput, setCodeInput] = useState('');
   const [codeError, setCodeError] = useState<string | null>(null);
   const [checkingCode, setCheckingCode] = useState(false);
+
   const [submitting, setSubmitting] = useState(false);
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [errors, setErrors] = useState<Partial<Record<FieldName, string>>>({});
   const [formError, setFormError] = useState<string | null>(null);
 
-  const shippingEstimate = useMemo(() => calculateShippingCost(governorate), [governorate]);
+  const shipping = governorate ? calculateShippingCost(governorate) : null;
   const discount = useMemo(
     () =>
       calculateCartDiscount(
@@ -81,41 +86,61 @@ export function CheckoutForm({
       ),
     [items, appliedRule]
   );
-  const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const total = discount.total + (shipping ?? 0);
+  const itemCount = items.reduce((n, i) => n + i.quantity, 0);
+  const emailVisible = showEmail || paymentMethod === 'PAYMOB_CARD' || !!customer?.email;
 
-  async function copyCode(code: string) {
-    try {
-      await navigator.clipboard.writeText(code);
-    } catch {
-      // Clipboard API unavailable (e.g. non-secure context): fall back to a hidden textarea.
-      const el = document.createElement('textarea');
-      el.value = code;
-      el.style.position = 'fixed';
-      el.style.opacity = '0';
-      document.body.appendChild(el);
-      el.select();
-      try {
-        document.execCommand('copy');
-      } catch {
-        /* ignore */
-      }
-      document.body.removeChild(el);
-    }
-    setCopiedCode(code);
-    setTimeout(() => setCopiedCode((current) => (current === code ? null : current)), 1800);
+  // --- Abandoned-checkout capture -----------------------------------------
+  // Sends what's typed so far once the phone number is valid, and again
+  // (debounced) as the rest is filled in. Fire-and-forget; never blocks.
+  const lastSentRef = useRef('');
+  const phoneValid = EG_MOBILE_RE.test(normalizePhoneInput(phone));
+  useEffect(() => {
+    if (!phoneValid) return;
+    const payload = JSON.stringify({
+      customerPhone: phone,
+      customerName: name,
+      shippingGovernorate: governorate,
+      shippingAddress: address,
+    });
+    if (payload === lastSentRef.current) return;
+    const t = setTimeout(() => {
+      lastSentRef.current = payload;
+      fetch('/api/checkout/lead', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: payload,
+        keepalive: true,
+      }).catch(() => {});
+    }, 700);
+    return () => clearTimeout(t);
+  }, [phoneValid, phone, name, governorate, address]);
+
+  function clearError(field: FieldName) {
+    setErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
   }
-  const bundleMessage = discount.bundleGroups.length > 0 ? discount.bundleGroups.map((g) => g.label).join(' + ') : null;
 
-  function applyOffer(rule: DiscountRule) {
-    posthog.capture('discount_applied', { source: 'checkout_offer', discount_type: rule.type });
-    setAppliedRule(rule);
-    setCodeInput('');
-    setCodeError(null);
+  function validate(): Partial<Record<FieldName, string>> {
+    const e: Partial<Record<FieldName, string>> = {};
+    if (name.trim().length < 2) e.customerName = 'اكتب اسمك';
+    if (!phoneValid) e.customerPhone = 'اكتب رقم موبايل مصري صحيح، مثلاً 01012345678';
+    if (!governorate) e.shippingGovernorate = 'اختار المنطقة';
+    if (address.trim().length < 5) e.shippingAddress = 'اكتب العنوان بالتفصيل (الشارع، رقم العمارة، الدور)';
+    if (paymentMethod === 'PAYMOB_CARD' && !email.trim()) e.customerEmail = 'الإيميل مطلوب للدفع أونلاين';
+    return e;
   }
 
-  function removeCode() {
-    setAppliedRule(null);
-    setCodeError(null);
+  function focusFirst(form: HTMLFormElement, errs: Partial<Record<FieldName, string>>) {
+    const first = FIELD_ORDER.find((f) => errs[f]);
+    if (!first) return;
+    const el = form.querySelector<HTMLElement>(`#${first}`);
+    el?.focus();
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
   async function applyTypedCode() {
@@ -136,10 +161,10 @@ export function CheckoutForm({
         setAppliedRule(rule);
         setCodeInput('');
       } else {
-        setCodeError(data.message ?? 'Code not recognized.');
+        setCodeError(data.message ?? 'الكود ده مش شغال');
       }
     } catch {
-      setCodeError('Network error — please try again.');
+      setCodeError('مشكلة في الاتصال — جرّب تاني');
     } finally {
       setCheckingCode(false);
     }
@@ -147,420 +172,364 @@ export function CheckoutForm({
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setFormError(null);
-    setErrors({});
-    setSubmitting(true);
-
+    if (submitting) return;
     const form = e.currentTarget;
-    const formData = new FormData(form);
+    setFormError(null);
 
-    // Inline checks for the mistakes that most often block an order. Nothing
-    // typed is cleared — the form fields keep their values.
-    const clientErrors: Record<string, string> = {};
-    if (String(formData.get('customerName') ?? '').trim().length < 2) {
-      clientErrors.customerName = 'Enter your full name.';
-    }
-    if (!EG_PHONE.test(cleanPhone(String(formData.get('customerPhone') ?? '')))) {
-      clientErrors.customerPhone = 'Enter a valid Egyptian mobile number, e.g. 010xxxxxxxx.';
-    }
-    if (!String(formData.get('shippingArea') ?? '').trim()) {
-      clientErrors.shippingArea = 'Enter your area.';
-    }
-    if (!String(formData.get('shippingStreet') ?? '').trim()) {
-      clientErrors.shippingStreet = 'Enter your street.';
-    }
-    if (!String(formData.get('shippingBuilding') ?? '').trim()) {
-      clientErrors.shippingBuilding = 'Enter your building number.';
-    }
+    const clientErrors = validate();
     if (Object.keys(clientErrors).length > 0) {
       setErrors(clientErrors);
-      setSubmitting(false);
-      const first = form.querySelector<HTMLElement>(`#${Object.keys(clientErrors)[0]}`);
-      first?.focus();
-      first?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      focusFirst(form, clientErrors);
       return;
     }
-
-    const payload = {
-      customerName: String(formData.get('customerName') ?? ''),
-      customerPhone: String(formData.get('customerPhone') ?? ''),
-      customerEmail: String(formData.get('customerEmail') ?? ''),
-      shippingGovernorate: governorate,
-      shippingArea: String(formData.get('shippingArea') ?? ''),
-      shippingStreet: String(formData.get('shippingStreet') ?? ''),
-      shippingBuilding: String(formData.get('shippingBuilding') ?? ''),
-      shippingApartment: String(formData.get('shippingApartment') ?? ''),
-      shippingNotes: String(formData.get('shippingNotes') ?? ''),
-      paymentMethod,
-      couponCode: discount.couponApplied && appliedRule ? appliedRule.code : '',
-    };
+    setErrors({});
+    setSubmitting(true);
 
     try {
       const res = await fetch('/api/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          customerName: name,
+          customerPhone: phone,
+          customerEmail: emailVisible ? email : '',
+          shippingGovernorate: governorate,
+          shippingAddress: address,
+          paymentMethod,
+          couponCode: discount.couponApplied && appliedRule ? appliedRule.code : '',
+        }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const message = data.error ?? 'Could not place your order.';
+        const message = data.error ?? 'معرفناش نسجّل الطلب — جرّب تاني';
         setFormError(message);
-        // Show validation errors next to the field they belong to as well.
-        if (typeof data.field === 'string') {
-          setErrors({ [data.field]: message });
-          const el = form.querySelector<HTMLElement>(`#${data.field}`);
-          el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (typeof data.field === 'string' && FIELD_ORDER.includes(data.field as FieldName)) {
+          const errs = { [data.field as FieldName]: message };
+          setErrors(errs);
+          focusFirst(form, errs);
         }
         setSubmitting(false);
         return;
       }
       posthog.capture('checkout_submitted', {
         payment_method: paymentMethod,
-        item_count: items.reduce((count, item) => count + item.quantity, 0),
+        item_count: itemCount,
         subtotal,
-        total: discount.total + shippingEstimate,
+        total,
         has_discount: discount.couponApplied || discount.bundleAmount > 0,
       });
       window.location.href = data.redirectUrl;
     } catch {
-      setFormError('Network error — please try again.');
+      setFormError('مشكلة في الاتصال — جرّب تاني');
       setSubmitting(false);
     }
   }
 
+  const bundleMessage = discount.bundleGroups.length > 0 ? discount.bundleGroups.map((g) => g.label).join(' + ') : null;
+
   return (
-    <form onSubmit={handleSubmit} style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: 48 }} className="product-detail-grid">
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
-        <fieldset style={{ border: 'none', padding: 0, display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <legend style={{ fontFamily: 'var(--display)', fontSize: 22, marginBottom: 8 }}>Contact</legend>
-          {!customer && (
-            <p style={{ fontSize: 13, color: 'var(--ink-soft)', margin: 0 }}>
-              Checking out as a guest.{' '}
-              <Link href="/account/login?next=/checkout" style={{ color: 'var(--ink)', textDecoration: 'underline' }}>
-                Sign in
-              </Link>{' '}
-              or{' '}
-              <Link href="/account/signup?next=/checkout" style={{ color: 'var(--ink)', textDecoration: 'underline' }}>
-                create an account
-              </Link>{' '}
-              to track this order — or just continue below.
-            </p>
-          )}
-          <div className="field">
-            <label htmlFor="customerName">Full name</label>
-            <input
-              id="customerName"
-              name="customerName"
-              required
-              minLength={2}
-              autoComplete="name"
-              defaultValue={customer?.name}
-              aria-invalid={!!errors.customerName}
-              aria-describedby={errors.customerName ? 'customerName-error' : undefined}
-              onChange={() => errors.customerName && setErrors(({ customerName: _ignored, ...rest }) => rest)}
-            />
-            <FieldError id="customerName-error" message={errors.customerName} />
+    <form onSubmit={handleSubmit} noValidate dir="rtl" lang="ar" className="co-form">
+      {/* Order summary first, short: what they're buying and for how much. */}
+      <section className="co-card" aria-label="طلبك">
+        <h2 className="co-h2">
+          طلبك <span className="co-muted">({itemCount} {itemCount === 1 ? 'قطعة' : 'قطع'})</span>
+        </h2>
+        {items.map((item) => (
+          <div key={item.id} className="co-row co-item">
+            <span dir="auto">
+              {item.variant.product.name}
+              <span className="co-muted">
+                {' '}
+                · {item.variant.color} / {item.variant.size} × {item.quantity}
+              </span>
+            </span>
+            <span dir="ltr">{formatEGP(item.variant.price * item.quantity)}</span>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-            <div className="field">
-              <label htmlFor="customerPhone">Phone</label>
-              <input
-                id="customerPhone"
-                name="customerPhone"
-                required
-                type="tel"
-                inputMode="tel"
-                autoComplete="tel"
-                placeholder="010xxxxxxxx"
-                defaultValue={customer?.phone ?? undefined}
-                aria-invalid={!!errors.customerPhone}
-                aria-describedby={errors.customerPhone ? 'customerPhone-error' : undefined}
-                onChange={() => errors.customerPhone && setErrors(({ customerPhone: _ignored, ...rest }) => rest)}
-              />
-              <FieldError id="customerPhone-error" message={errors.customerPhone} />
-            </div>
-            <div className="field">
-              <label htmlFor="customerEmail">Email (optional)</label>
-              <input id="customerEmail" name="customerEmail" type="email" defaultValue={customer?.email} />
-            </div>
-          </div>
-        </fieldset>
+        ))}
+        {bundleMessage && <div className="co-bundle">🎉 {bundleMessage}</div>}
+      </section>
 
-        <fieldset style={{ border: 'none', padding: 0, display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <legend style={{ fontFamily: 'var(--display)', fontSize: 22, marginBottom: 8 }}>Delivery Area</legend>
-          <div className="field">
-            <label htmlFor="shippingGovernorate">Delivery Area</label>
-            <select
-              id="shippingGovernorate"
-              value={governorate}
-              onChange={(e) => setGovernorate(e.target.value)}
-            >
-              {SHIPPING_ZONES.map((zone) => (
-                <optgroup key={zone.id} label={`${zone.label} — ${formatEGP(zone.rate)}`}>
-                  {zone.locations.map((location) => (
-                    <option key={location} value={location}>
-                      {location}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
-          </div>
-        </fieldset>
-
-        <DeliveryAddressFields
-          errors={errors}
-          onEdit={(field) =>
-            setErrors((prev) => {
-              const next = { ...prev };
-              delete next[field];
-              return next;
-            })
-          }
-        />
+      <section className="co-card" aria-label="بيانات التوصيل">
+        <h2 className="co-h2">بيانات التوصيل</h2>
 
         <div className="field">
-          <label htmlFor="shippingNotes">Landmark / delivery notes (optional)</label>
-          <textarea id="shippingNotes" name="shippingNotes" rows={2} placeholder="e.g. next to the pharmacy, call when you arrive" />
+          <label htmlFor="customerName">
+            الاسم <span className="co-en">Name</span>
+          </label>
+          <input
+            id="customerName"
+            name="customerName"
+            autoComplete="name"
+            placeholder="الاسم بالكامل"
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              clearError('customerName');
+            }}
+            aria-invalid={!!errors.customerName}
+            aria-describedby={errors.customerName ? 'customerName-error' : undefined}
+          />
+          <FieldError id="customerName-error" message={errors.customerName} />
         </div>
 
-        <fieldset style={{ border: 'none', padding: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <legend style={{ fontFamily: 'var(--display)', fontSize: 22, marginBottom: 8 }}>Payment</legend>
-          <label
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 10,
-              border: '1px solid var(--line)',
-              padding: 14,
-              cursor: 'pointer',
-            }}
-          >
-            <input
-              type="radio"
-              name="paymentMethodRadio"
-              checked={paymentMethod === 'COD'}
-              onChange={() => setPaymentMethod('COD')}
-            />
-            Cash on Delivery
+        <div className="field">
+          <label htmlFor="customerPhone">
+            رقم الموبايل (واتساب) <span className="co-en">Mobile / WhatsApp</span>
           </label>
-          {/* Only offered once Paymob is configured — a greyed-out "coming soon"
-              option at the last step reads as an unfinished store. */}
-          {paymobEnabled && (
-            <label
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 10,
-                border: '1px solid var(--line)',
-                padding: 14,
-                cursor: 'pointer',
+          <input
+            id="customerPhone"
+            name="customerPhone"
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            dir="ltr"
+            placeholder="01xxxxxxxxx"
+            maxLength={18}
+            value={phone}
+            onChange={(e) => {
+              setPhone(e.target.value);
+              clearError('customerPhone');
+            }}
+            onBlur={() => {
+              if (phone && !phoneValid) setErrors((p) => ({ ...p, customerPhone: 'الرقم ناقص أو غلط — مثال: 01012345678' }));
+            }}
+            aria-invalid={!!errors.customerPhone}
+            aria-describedby={errors.customerPhone ? 'customerPhone-error' : 'customerPhone-hint'}
+          />
+          {errors.customerPhone ? (
+            <FieldError id="customerPhone-error" message={errors.customerPhone} />
+          ) : (
+            <p id="customerPhone-hint" className="co-hint">
+              هنكلمك أو نبعتلك واتساب على الرقم ده لتأكيد الطلب
+            </p>
+          )}
+        </div>
+
+        <div className="field">
+          <label htmlFor="shippingGovernorate">
+            المنطقة <span className="co-en">Area</span>
+          </label>
+          <select
+            id="shippingGovernorate"
+            name="shippingGovernorate"
+            value={governorate}
+            onChange={(e) => {
+              setGovernorate(e.target.value);
+              clearError('shippingGovernorate');
+            }}
+            aria-invalid={!!errors.shippingGovernorate}
+            aria-describedby={errors.shippingGovernorate ? 'shippingGovernorate-error' : undefined}
+          >
+            <option value="" disabled>
+              اختار المحافظة / المنطقة
+            </option>
+            {SHIPPING_ZONES.map((zone) => (
+              <optgroup key={zone.id} label={`${ZONE_LABELS_AR[zone.id]} — شحن ${formatEgpAr(zone.rate)}`}>
+                {zone.locations.map((location) => (
+                  <option key={location} value={location}>
+                    {LOCATION_LABELS_AR[location]} — {location}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+          <FieldError id="shippingGovernorate-error" message={errors.shippingGovernorate} />
+        </div>
+
+        <div className="field">
+          <label htmlFor="shippingAddress">
+            العنوان <span className="co-en">Address</span>
+          </label>
+          <input
+            id="shippingAddress"
+            name="shippingAddress"
+            autoComplete="street-address"
+            placeholder="الحي، الشارع، رقم العمارة، الدور، علامة مميزة"
+            maxLength={300}
+            value={address}
+            onChange={(e) => {
+              setAddress(e.target.value);
+              clearError('shippingAddress');
+            }}
+            aria-invalid={!!errors.shippingAddress}
+            aria-describedby={errors.shippingAddress ? 'shippingAddress-error' : undefined}
+          />
+          <FieldError id="shippingAddress-error" message={errors.shippingAddress} />
+        </div>
+
+        {emailVisible ? (
+          <div className="field">
+            <label htmlFor="customerEmail">
+              الإيميل {paymentMethod === 'PAYMOB_CARD' ? '' : '(اختياري)'} <span className="co-en">Email</span>
+            </label>
+            <input
+              id="customerEmail"
+              name="customerEmail"
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              dir="ltr"
+              value={email}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                clearError('customerEmail');
               }}
-            >
+              aria-invalid={!!errors.customerEmail}
+              aria-describedby={errors.customerEmail ? 'customerEmail-error' : undefined}
+            />
+            <FieldError id="customerEmail-error" message={errors.customerEmail} />
+          </div>
+        ) : (
+          <button type="button" className="co-link" onClick={() => setShowEmail(true)}>
+            + إضافة إيميل (اختياري)
+          </button>
+        )}
+
+        {paymobEnabled && (
+          <fieldset className="co-pay">
+            <legend className="co-label">طريقة الدفع</legend>
+            <label className="co-radio">
+              <input type="radio" name="paymentMethod" checked={paymentMethod === 'COD'} onChange={() => setPaymentMethod('COD')} />
+              الدفع عند الاستلام (كاش)
+            </label>
+            <label className="co-radio">
               <input
                 type="radio"
-                name="paymentMethodRadio"
+                name="paymentMethod"
                 checked={paymentMethod === 'PAYMOB_CARD'}
                 onChange={() => setPaymentMethod('PAYMOB_CARD')}
               />
-              Pay Online (Card / Apple Pay)
+              ادفع أونلاين (كارت / Apple Pay)
             </label>
-          )}
-          {!paymobEnabled && (
-            <p style={{ fontSize: 12, color: 'var(--ink-soft)', margin: 0 }}>
-              Pay in cash when your order arrives. We&apos;ll call you to confirm before shipping.
-            </p>
-          )}
-        </fieldset>
-      </div>
+          </fieldset>
+        )}
+      </section>
 
-      <div>
-        <div style={{ border: '1px solid var(--line)', padding: 24, background: 'var(--cream-2)', position: 'sticky', top: 90 }}>
-          <h2 style={{ fontSize: 18, marginBottom: 16 }}>Order Summary</h2>
-          {bundleMessage && (
-            <div
-              style={{
-                background: 'var(--accent)',
-                color: 'var(--cream)',
-                padding: '10px 12px',
-                marginBottom: 12,
-                fontWeight: 700,
-                fontSize: 13,
-              }}
-            >
-              🎉 {bundleMessage}
-            </div>
-          )}
-          {items.map((item) => (
-            <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 8 }}>
-              <span>
-                {item.variant.product.name} ({item.variant.color}/{item.variant.size}) &times; {item.quantity}
-              </span>
-              <span>{formatEGP(item.variant.price * item.quantity)}</span>
-            </div>
-          ))}
-          {offers.length > 0 && (
-            <div style={{ border: '1px dashed var(--accent)', padding: 12, marginBottom: 14 }}>
-              <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 4 }}>🎁 Discount codes available</div>
-              <p style={{ fontSize: 12, color: 'var(--ink-soft)', margin: '0 0 10px' }}>
-                Use one code per order — copy it or apply it instantly.
-              </p>
-              {offers.map(({ rule, label }) => {
-                const isApplied = appliedRule?.code === rule.code && discount.couponApplied;
-                const belowMinimum = discount.subtotal - discount.bundleAmount < rule.minSubtotal;
-                return (
-                  <div
-                    key={rule.code}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 8,
-                      flexWrap: 'wrap',
-                      padding: '8px 0',
-                      borderTop: '1px solid var(--line)',
-                    }}
-                  >
-                    <div>
-                      <div style={{ fontWeight: 700, letterSpacing: 0.5 }}>{rule.code}</div>
-                      <div style={{ fontSize: 12, color: 'var(--ink-soft)' }}>
-                        {label} · {describeDiscountRule(rule)}
-                        {rule.minSubtotal > 0 && ` · min. order ${formatEGP(rule.minSubtotal)}`}
-                      </div>
-                    </div>
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      <button
-                        type="button"
-                        className="btn btn-outline"
-                        style={{ padding: '6px 12px', fontSize: 12 }}
-                        onClick={() => copyCode(rule.code)}
-                      >
-                        {copiedCode === rule.code ? 'Copied ✓' : 'Copy'}
-                      </button>
-                      {isApplied ? (
-                        <button
-                          type="button"
-                          className="btn btn-outline"
-                          style={{ padding: '6px 12px', fontSize: 12 }}
-                          onClick={removeCode}
-                        >
-                          Remove
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="btn btn-primary"
-                          style={{ padding: '6px 12px', fontSize: 12 }}
-                          disabled={belowMinimum}
-                          title={belowMinimum ? `Spend at least ${formatEGP(rule.minSubtotal)} to use this code.` : undefined}
-                          onClick={() => applyOffer(rule)}
-                        >
-                          Apply discount
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-          <div className="field" style={{ marginBottom: 4 }}>
-            <label htmlFor="couponCode">Promo code (optional)</label>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <input
-                id="couponCode"
-                name="couponCodeInput"
-                placeholder="Enter promo code"
-                value={codeInput}
-                onChange={(e) => {
-                  setCodeInput(e.target.value);
-                  setCodeError(null);
-                }}
-                onKeyDown={(e) => {
-                  // Enter applies the code instead of submitting the whole order form.
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    applyTypedCode();
-                  }
-                }}
-                autoComplete="off"
-                style={{ flex: 1, minWidth: 0 }}
-              />
-              <button
-                type="button"
-                className="btn btn-outline"
-                style={{ padding: '0 16px', fontSize: 13 }}
-                disabled={checkingCode || codeInput.trim().length === 0}
-                onClick={applyTypedCode}
-              >
-                {checkingCode ? 'Checking…' : 'Apply'}
-              </button>
-            </div>
+      <section className="co-card" aria-label="الحساب">
+        {/* Promo code: one tap away, so it never distracts from the 4 fields. */}
+        {!showPromo && !appliedRule ? (
+          <button type="button" className="co-link" onClick={() => setShowPromo(true)} style={{ marginBottom: 10 }}>
+            عندك كود خصم؟
+          </button>
+        ) : (
+          <div style={{ marginBottom: 12 }}>
+            {offers.length > 0 && !appliedRule && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 8 }}>
+                {offers.map(({ rule, label }) => {
+                  const belowMinimum = discount.subtotal - discount.bundleAmount < rule.minSubtotal;
+                  return (
+                    <button
+                      key={rule.code}
+                      type="button"
+                      className="co-offer"
+                      disabled={belowMinimum}
+                      onClick={() => {
+                        posthog.capture('discount_applied', { source: 'checkout_offer', discount_type: rule.type });
+                        setAppliedRule(rule);
+                        setCodeError(null);
+                      }}
+                    >
+                      <strong dir="ltr">{rule.code}</strong> — {label} · {describeDiscountRule(rule)}
+                      {rule.minSubtotal > 0 && ` · min. ${formatEGP(rule.minSubtotal)}`}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {!appliedRule && (
+              <div style={{ display: 'flex', gap: 8 }}>
+                <input
+                  id="couponCode"
+                  aria-label="كود الخصم"
+                  className="co-input"
+                  placeholder="اكتب الكود"
+                  dir="ltr"
+                  value={codeInput}
+                  autoComplete="off"
+                  onChange={(e) => {
+                    setCodeInput(e.target.value);
+                    setCodeError(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      applyTypedCode();
+                    }
+                  }}
+                  style={{ flex: 1, minWidth: 0 }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  disabled={checkingCode || codeInput.trim().length === 0}
+                  onClick={applyTypedCode}
+                >
+                  {checkingCode ? '…' : 'تطبيق'}
+                </button>
+              </div>
+            )}
             {codeError && (
-              <p style={{ fontSize: 12, marginTop: 4, color: 'var(--danger)' }} role="alert">
+              <p className="field-error" role="alert" style={{ margin: '4px 0 0' }}>
                 {codeError}
               </p>
             )}
-            {appliedRule && discount.couponApplied && (
-              <p style={{ fontSize: 12, marginTop: 4, color: 'var(--accent)' }}>
-                Code {appliedRule.code} applied — {describeDiscountRule(appliedRule)}.{' '}
-                <button
-                  type="button"
-                  onClick={removeCode}
-                  style={{ background: 'none', border: 'none', padding: 0, color: 'inherit', textDecoration: 'underline', cursor: 'pointer', font: 'inherit' }}
-                >
-                  Remove
+            {appliedRule && (
+              <p style={{ fontSize: 13, margin: 0, color: discount.couponApplied ? 'var(--success)' : 'var(--danger)' }}>
+                {discount.couponApplied
+                  ? `تم تطبيق كود ${appliedRule.code} — ${describeDiscountRule(appliedRule)}`
+                  : `الكود ${appliedRule.code} محتاج طلب بـ ${formatEGP(appliedRule.minSubtotal)} على الأقل`}{' '}
+                <button type="button" className="co-link" onClick={() => setAppliedRule(null)}>
+                  إلغاء
                 </button>
               </p>
             )}
-            {appliedRule && !discount.couponApplied && (
-              <p style={{ fontSize: 12, marginTop: 4, color: 'var(--danger)' }}>
-                Spend at least {formatEGP(appliedRule.minSubtotal)} to use code {appliedRule.code}.
-              </p>
-            )}
           </div>
+        )}
 
-          <div style={{ borderTop: '1px solid var(--line)', marginTop: 12, paddingTop: 12 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-              <span>Subtotal</span>
-              <span>{formatEGP(subtotal)}</span>
-            </div>
-            {discount.bundleGroups.map((g) => (
-              <div key={g.categorySlug} style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6, color: 'var(--accent)' }}>
-                <span>{g.label}</span>
-                <span>-{formatEGP(g.amount)}</span>
-              </div>
-            ))}
-            {discount.couponApplied && (
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6, color: 'var(--accent)' }}>
-                <span>Discount code ({appliedRule?.code})</span>
-                <span>-{formatEGP(discount.couponAmount)}</span>
-              </div>
-            )}
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-              <span>Shipping (est.)</span>
-              <span>{formatEGP(shippingEstimate)}</span>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: 16, marginTop: 8 }}>
-              <span>Total (est.)</span>
-              <span>{formatEGP(discount.total + shippingEstimate)}</span>
-            </div>
-            <p style={{ fontSize: 11, color: 'var(--ink-soft)', marginTop: 6 }}>
-              Final total is confirmed by the server on submit.
-            </p>
-          </div>
-
-          {formError && (
-            <p className="field-error" style={{ marginTop: 12 }}>
-              {formError}
-            </p>
-          )}
-
-          <button type="submit" className="btn btn-primary" style={{ width: '100%', marginTop: 16 }} disabled={submitting}>
-            {submitting ? 'Placing Order…' : 'Place Order'}
-          </button>
+        <div className="co-row">
+          <span>المنتجات</span>
+          <span dir="ltr">{formatEGP(subtotal)}</span>
         </div>
-      </div>
+        {discount.bundleGroups.map((g) => (
+          <div key={g.categorySlug} className="co-row co-discount">
+            <span>{g.label}</span>
+            <span dir="ltr">-{formatEGP(g.amount)}</span>
+          </div>
+        ))}
+        {discount.couponApplied && (
+          <div className="co-row co-discount">
+            <span>خصم ({appliedRule?.code})</span>
+            <span dir="ltr">-{formatEGP(discount.couponAmount)}</span>
+          </div>
+        )}
+        <div className="co-row" aria-live="polite">
+          <span>الشحن{governorate ? ` (${LOCATION_LABELS_AR[governorate as keyof typeof LOCATION_LABELS_AR] ?? governorate})` : ''}</span>
+          {shipping === null ? <span className="co-muted">اختار المنطقة</span> : <span dir="ltr">{formatEGP(shipping)}</span>}
+        </div>
+        <div className="co-row co-total" aria-live="polite">
+          <span>الإجمالي</span>
+          <span dir="ltr">{formatEGP(total)}</span>
+        </div>
+
+        {/* The three promises, right above the button. */}
+        <p className="co-trust">
+          {paymentMethod === 'COD' ? COD_TEXT_AR : 'دفع أونلاين آمن'} · {DELIVERY_TEXT_AR} · {EXCHANGE_TEXT_AR}
+          <br />
+          <Link href={POLICY_PATH} target="_blank" className="co-policy-link">
+            سياسة الاستبدال والاسترجاع
+          </Link>
+        </p>
+
+        {formError && (
+          <p className="field-error" role="alert" style={{ margin: '0 0 10px', fontSize: 14 }}>
+            {formError}
+          </p>
+        )}
+
+        <button type="submit" className="btn btn-primary co-submit" disabled={submitting}>
+          {submitting ? 'جاري تسجيل الطلب…' : `تأكيد الطلب · ${formatEGP(total)}`}
+        </button>
+      </section>
     </form>
   );
 }

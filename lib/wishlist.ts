@@ -1,6 +1,7 @@
 import { cookies } from 'next/headers';
 import { prisma } from '@/lib/prisma';
 import { productCardInclude } from '@/lib/products';
+import { withPublicImageUrls } from '@/lib/images';
 
 const WISHLIST_COOKIE = 'merrier_wishlist_id';
 // 180 days: "save for later" intent is longer-lived than an in-progress
@@ -15,7 +16,16 @@ export const wishlistInclude = {
 };
 
 export async function getWishlistById(id: string) {
-  return prisma.wishlist.findUnique({ where: { id }, include: wishlistInclude });
+  const wishlist = await prisma.wishlist.findUnique({ where: { id }, include: wishlistInclude });
+  if (!wishlist) return null;
+  // Uploaded photos become /img/<id> links instead of inline base64.
+  return {
+    ...wishlist,
+    items: wishlist.items.map((item) => ({
+      ...item,
+      product: { ...item.product, images: withPublicImageUrls(item.product.images) },
+    })),
+  };
 }
 
 /** Reads the wishlist referenced by the visitor's cookie, if any. Does not create one. */

@@ -30,6 +30,7 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
     status: product.status,
     categoryId: product.categoryId,
     sizeChartId: product.sizeChartId,
+    modelInfo: product.modelInfo,
     images: product.images.map((img) => ({
       url: img.url,
       altText: img.altText ?? '',

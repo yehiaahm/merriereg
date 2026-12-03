@@ -18,3 +18,9 @@ export function formatEGP(piastres: number): string {
     maximumFractionDigits: 2,
   }).format(egp);
 }
+
+/** "70 ج.م" — for prices inside Arabic sentences (Latin "EGP 70" flips around in RTL text). */
+export function formatEgpAr(piastres: number): string {
+  const egp = piastresToEgp(piastres);
+  return `${egp % 1 === 0 ? egp : egp.toFixed(2)} ج.م`;
+}

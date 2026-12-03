@@ -3,6 +3,7 @@ import { SiteFooter } from '@/components/SiteFooter';
 import { Suspense } from 'react';
 import { ScrollAnimationHandler } from '@/components/ScrollAnimationHandler';
 import { MetaPixel } from '@/components/MetaPixel';
+import { Clarity } from '@/components/Clarity';
 
 export default function StorefrontLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -13,6 +14,7 @@ export default function StorefrontLayout({ children }: { children: React.ReactNo
       <Suspense fallback={null}>
         <MetaPixel />
       </Suspense>
+      <Clarity />
       <SiteHeader />
       {children}
       <SiteFooter />

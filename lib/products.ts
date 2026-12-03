@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma';
+import { withPublicImageUrls } from '@/lib/images';
 
 export const productCardInclude = {
   category: true,
@@ -37,7 +38,8 @@ export async function listActiveProducts(options: { categorySlug?: string } = {}
     include: productCardInclude,
     orderBy: { createdAt: 'desc' },
   });
-  return pinFeaturedFirst(products);
+  // Uploaded photos become /img/<id> links instead of inline base64.
+  return pinFeaturedFirst(products.map((p) => ({ ...p, images: withPublicImageUrls(p.images) })));
 }
 
 // Everything sellable at the POS terminal: storefront-visible products plus
@@ -51,7 +53,7 @@ export async function listSellableProducts() {
 }
 
 export async function getProductBySlug(slug: string) {
-  return prisma.product.findUnique({
+  const product = await prisma.product.findUnique({
     where: { slug },
     include: {
       category: true,
@@ -59,6 +61,8 @@ export async function getProductBySlug(slug: string) {
       variants: true,
     },
   });
+  // Uploaded photos become /img/<id> links instead of inline base64.
+  return product ? { ...product, images: withPublicImageUrls(product.images) } : null;
 }
 
 export function productPriceRange(variants: { price: number; compareAtPrice: number | null; active: boolean }[]) {

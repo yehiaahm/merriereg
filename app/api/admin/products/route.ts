@@ -75,6 +75,7 @@ export async function POST(req: NextRequest) {
       status: input.status,
       categoryId,
       sizeChartId: input.sizeChartId || null,
+      modelInfo: input.modelInfo || null,
       images: {
         create: input.images.map((img, i) => ({
           url: img.url,

@@ -21,6 +21,11 @@ export function SiteFooter() {
               <Link href="/products">All Products</Link>
             </div>
             <div className="mr-footer-col">
+              <span className="mr-eyebrow">Help</span>
+              <Link href="/policy">الاستبدال والاسترجاع</Link>
+              <Link href="/track-order">Track Order</Link>
+            </div>
+            <div className="mr-footer-col">
               <span className="mr-eyebrow">Brand</span>
               <a href="https://instagram.com/merriereg" target="_blank" rel="noopener">
                 Instagram

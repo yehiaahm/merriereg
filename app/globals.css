@@ -2919,3 +2919,331 @@ html:has(dialog.sf-dialog[open]) {
     }
   }
 }
+
+/* ---------- One-step checkout (components/CheckoutForm.tsx) ---------- */
+.co-form {
+  max-width: 600px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  font-family: var(--body), 'Segoe UI', Tahoma, sans-serif;
+}
+.co-card {
+  border: 1px solid var(--line);
+  background: #fff;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.co-h2 {
+  font-family: inherit;
+  font-size: 17px;
+  font-weight: 800;
+  margin: 0;
+  letter-spacing: 0;
+}
+.co-form .field label {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 14px;
+  color: var(--ink);
+}
+/* 16px stops iOS Safari / Instagram's browser from zooming into the field. */
+.co-form input,
+.co-form select {
+  font-size: 16px;
+  font-family: inherit;
+}
+.co-form select {
+  appearance: auto;
+}
+.co-input {
+  border: 1px solid var(--line);
+  background: #fff;
+  padding: 10px 12px;
+  min-height: 44px;
+  border-radius: 2px;
+}
+.co-en {
+  font-weight: 500;
+  font-size: 11px;
+  color: var(--ink-soft);
+  margin-inline-start: 4px;
+}
+.co-hint {
+  font-size: 12px;
+  color: var(--ink-soft);
+  margin: 2px 0 0;
+}
+.co-muted {
+  color: var(--ink-soft);
+  font-weight: 400;
+}
+.co-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 14px;
+}
+.co-item {
+  font-size: 13px;
+}
+.co-discount {
+  color: var(--success);
+}
+.co-total {
+  font-weight: 800;
+  font-size: 18px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.co-bundle {
+  background: var(--accent);
+  color: var(--cream);
+  padding: 8px 10px;
+  font-weight: 700;
+  font-size: 13px;
+}
+.co-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--ink);
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  align-self: flex-start;
+}
+.co-offer {
+  text-align: start;
+  background: var(--cream);
+  border: 1px dashed var(--accent);
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.co-offer:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.co-pay {
+  border: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.co-label {
+  font-size: 14px;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+.co-radio {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--line);
+  padding: 12px;
+  cursor: pointer;
+  font-size: 14px;
+}
+.co-trust {
+  margin: 4px 0 0;
+  padding: 10px 12px;
+  background: var(--cream);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.7;
+  text-align: center;
+}
+.co-policy-link {
+  font-weight: 500;
+  font-size: 12px;
+  color: var(--ink-soft);
+  text-decoration: underline;
+}
+.co-submit {
+  width: 100%;
+  min-height: 54px;
+  font-size: 16px;
+  letter-spacing: 0;
+  text-transform: none;
+  font-family: inherit;
+}
+
+/* ---------- Floating WhatsApp button (components/WhatsAppButton.tsx) ---------- */
+.wa-float {
+  position: fixed;
+  right: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: 60;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #25d366;
+  color: #fff;
+  border-radius: 999px;
+  padding: 10px 14px 10px 12px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+  font-weight: 700;
+  font-size: 14px;
+  text-decoration: none;
+  font-family: var(--body), 'Segoe UI', Tahoma, sans-serif;
+}
+.wa-float:hover {
+  background: #1ebe5a;
+}
+@media (max-width: 420px) {
+  .wa-float-label {
+    display: none;
+  }
+  .wa-float {
+    padding: 12px;
+  }
+}
+
+/* ---------- Product page buy box + size guide ---------- */
+.pd-ship {
+  margin: 10px 0 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--ink);
+  font-weight: 600;
+}
+.pd-size-help {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+.pd-link {
+  color: var(--ink);
+  text-decoration: underline;
+  font-weight: 700;
+}
+.pd-buy-row {
+  display: flex;
+  gap: 10px;
+}
+.pd-buy-row .btn {
+  flex: 1;
+  min-height: 52px;
+  font-size: 16px;
+  letter-spacing: 0;
+  text-transform: none;
+  font-family: var(--body), 'Segoe UI', Tahoma, sans-serif;
+}
+.pd-buy-now {
+  flex: 1.4 !important;
+}
+.sg {
+  border: 1px solid var(--line);
+  padding: 14px 16px;
+  font-size: 13px;
+  font-family: var(--body), 'Segoe UI', Tahoma, sans-serif;
+}
+.sg-title {
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0;
+  margin: 0 0 8px;
+}
+.sg-model {
+  margin: 0 0 10px;
+  font-weight: 700;
+}
+.sg-scroll {
+  overflow-x: auto;
+}
+.sg-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: center;
+  font-size: 13px;
+}
+.sg-table th,
+.sg-table td {
+  border: 1px solid var(--line);
+  padding: 7px 6px;
+  white-space: nowrap;
+}
+.sg-table thead th {
+  background: var(--cream);
+  font-weight: 700;
+}
+.sg-table tbody th {
+  font-weight: 800;
+}
+.sg-unit {
+  font-weight: 400;
+  color: var(--ink-soft);
+  font-size: 11px;
+}
+.sg-note {
+  margin: 8px 0 0;
+  color: var(--ink-soft);
+  line-height: 1.6;
+}
+.sg-link {
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+/* ---------- Exchange & returns policy page ---------- */
+.policy {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 40px 20px 100px;
+  font-family: var(--body), 'Segoe UI', Tahoma, sans-serif;
+  line-height: 1.8;
+}
+.policy h1 {
+  font-family: inherit;
+  font-weight: 800;
+  font-size: clamp(26px, 5vw, 36px);
+  letter-spacing: 0;
+  margin-bottom: 10px;
+}
+.policy h2 {
+  font-family: inherit;
+  font-weight: 800;
+  font-size: 19px;
+  letter-spacing: 0;
+  margin: 28px 0 8px;
+}
+.policy ul {
+  padding-inline-start: 20px;
+  margin: 0;
+}
+.policy a {
+  color: var(--ink);
+  text-decoration: underline;
+  font-weight: 700;
+}
+.policy-lede {
+  font-size: 16px;
+}
+.policy-table {
+  border-collapse: collapse;
+  width: 100%;
+  margin-top: 8px;
+}
+.policy-table th,
+.policy-table td {
+  border: 1px solid var(--line);
+  padding: 8px 10px;
+  text-align: start;
+}
+.policy-table thead th {
+  background: var(--cream-2);
+}
+.policy-back {
+  margin-top: 36px;
+}
