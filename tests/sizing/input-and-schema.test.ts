@@ -20,7 +20,7 @@ describe('customer input', () => {
   test('required fields must be filled; optional may be empty', () => {
     const r = validateMeasurements({ HEIGHT: '', WEIGHT: '70' }, fields);
     assert.equal(r.valid, false);
-    assert.match(r.errors.HEIGHT!, /Enter your height in centimetres/);
+    assert.match(r.errors.HEIGHT!, /اكتب الطول بـالسنتيمتر/);
     assert.equal(r.errors.CHEST, undefined);
   });
 
@@ -33,14 +33,14 @@ describe('customer input', () => {
 
   test('rejects impossible values with a range message', () => {
     const r = validateMeasurements({ HEIGHT: '300', WEIGHT: '5' }, fields);
-    assert.match(r.errors.HEIGHT!, /between 120 and 230 cm/);
-    assert.match(r.errors.WEIGHT!, /between 30 and 250 kg/);
+    assert.match(r.errors.HEIGHT!, /من 120 لـ 230 سم/);
+    assert.match(r.errors.WEIGHT!, /من 30 لـ 250 كجم/);
   });
 
   test('catches common wrong units', () => {
-    assert.match(validateMeasurements({ HEIGHT: '5.9', WEIGHT: '70' }, fields).errors.HEIGHT!, /feet/);
-    assert.match(validateMeasurements({ HEIGHT: '175', WEIGHT: '70', CHEST: '40' }, fields).errors.CHEST!, /inches/);
-    assert.match(validateMeasurements({ HEIGHT: '175', WEIGHT: '700' }, fields).errors.WEIGHT!, /kilograms/);
+    assert.match(validateMeasurements({ HEIGHT: '5.9', WEIGHT: '70' }, fields).errors.HEIGHT!, /بالقدم/);
+    assert.match(validateMeasurements({ HEIGHT: '175', WEIGHT: '70', CHEST: '40' }, fields).errors.CHEST!, /بالبوصة/);
+    assert.match(validateMeasurements({ HEIGHT: '175', WEIGHT: '700' }, fields).errors.WEIGHT!, /بالكيلو/);
   });
 
   test('boundary values are accepted, just outside are rejected', () => {

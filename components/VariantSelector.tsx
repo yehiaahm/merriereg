@@ -133,11 +133,11 @@ export function VariantSelector({
   function applyRecommendedSize(size: string) {
     const variant = variants.find((v) => v.color === selectedColor && v.size === size);
     if (!variant || !variant.active || variant.stock <= 0) {
-      show(`${size} isn't available in ${selectedColor}.`, 'error');
+      show(`مقاس ${size} مش متاح في اللون ده.`, 'error');
       return;
     }
     chooseSize(variant.size);
-    show(`Size ${variant.size} selected.`);
+    show(`اخترنالك مقاس ${variant.size}.`);
     // The dialog closes and returns focus to its trigger; move it to the size instead.
     setTimeout(() => document.getElementById(`size-btn-${variant.id}`)?.focus(), 0);
   }
@@ -158,7 +158,7 @@ export function VariantSelector({
     if (adding || buying) return;
     if (!selectedVariant) {
       setSizeError(true);
-      show('Choose your size first.', 'error');
+      show('اختار المقاس الأول.', 'error');
       sizeGroupRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
@@ -177,7 +177,7 @@ export function VariantSelector({
       });
       const data = await res.json();
       if (!res.ok) {
-        show(data.error ?? 'Could not add to cart.', 'error');
+        show(data.error ?? 'معرفناش نضيف القطعة للسلة، جرب تاني.', 'error');
         return;
       }
       trackMeta('AddToCart', {
@@ -198,12 +198,12 @@ export function VariantSelector({
       if (shouldRedirect) {
         router.push('/checkout');
       } else {
-        show(`Added ${productName} (${selectedVariant.color} / ${selectedVariant.size}) to cart.`);
+        show(`اتضافت للسلة: ${productName} (${selectedVariant.size}).`);
         // The cart counts refresh as the product lands in the cart icon.
         flyToCart(galleryRef.current).then(() => router.refresh());
       }
     } catch {
-      show('Network error — please try again.', 'error');
+      show('في مشكلة في الاتصال، جرب تاني.', 'error');
     } finally {
       setAdding(false);
       setBuying(false);
@@ -237,11 +237,14 @@ export function VariantSelector({
                   border: i === activeImageIndex ? '2px solid var(--accent)' : '1px solid var(--line)',
                   padding: 0,
                   cursor: 'pointer',
-                  background: 'none',
+                  // Placeholder colour while a thumbnail loads, so it never shows as an empty white box.
+                  background: 'var(--cream-2)',
                 }}
-                aria-label={`Show image ${i + 1}`}
+                aria-label={`صورة ${i + 1}`}
               >
-                <Image src={img.url} alt="" fill sizes="56px" style={{ objectFit: 'cover' }} />
+                {/* Eager: thumbnails are tiny, and lazy-loading them inside the scrolling row
+                    left some blank on phones until the row was scrolled or the page settled. */}
+                <Image src={img.url} alt="" fill sizes="56px" loading="eager" style={{ objectFit: 'cover' }} />
               </button>
             ))}
           </div>
@@ -271,7 +274,9 @@ export function VariantSelector({
         </div>
 
         <div>
-          <span className="eyebrow">Color: {selectedColor}</span>
+          <span className="eyebrow" dir="rtl" lang="ar">
+            اللون: <bdi>{selectedColor}</bdi>
+          </span>
           <div style={{ display: 'flex', gap: 10, marginTop: 8 }}>
             {colors.map((color) => {
               const swatch = variants.find((v) => v.color === color);
@@ -291,7 +296,7 @@ export function VariantSelector({
                     outlineOffset: 2,
                     cursor: 'pointer',
                   }}
-                  aria-label={`Select color ${color}`}
+                  aria-label={`اللون ${color}`}
                   aria-pressed={color === selectedColor}
                 />
               );
@@ -301,8 +306,9 @@ export function VariantSelector({
 
         <div ref={sizeGroupRef}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-            <span className="eyebrow" id="size-label">
-              Size{selectedSize ? `: ${selectedSize}` : ''}
+            <span className="eyebrow" id="size-label" dir="rtl" lang="ar">
+              المقاس{selectedSize ? ': ' : ''}
+              {selectedSize && <bdi>{selectedSize}</bdi>}
             </span>
             <SizeFinder
               productName={productName}
@@ -350,8 +356,8 @@ export function VariantSelector({
             })}
           </div>
           {sizeError && (
-            <p role="alert" style={{ color: 'var(--danger)', fontSize: 13, fontWeight: 700, margin: '8px 0 0' }}>
-              Choose your size first — اختار المقاس الأول
+            <p role="alert" dir="rtl" lang="ar" style={{ color: 'var(--danger)', fontSize: 13, fontWeight: 700, margin: '8px 0 0' }}>
+              اختار المقاس الأول
             </p>
           )}
           <p dir="rtl" lang="ar" className="pd-size-help">
@@ -362,13 +368,13 @@ export function VariantSelector({
           </p>
         </div>
 
-        <div style={{ fontSize: 13, fontWeight: 700 }}>
+        <div dir="rtl" lang="ar" style={{ fontSize: 13, fontWeight: 700 }}>
           {!selectedVariant && !colorSoldOut ? null : isOutOfStock ? (
-            <span style={{ color: 'var(--danger)' }}>Out of stock</span>
+            <span style={{ color: 'var(--danger)' }}>خلصت</span>
           ) : isLowStock ? (
-            <span style={{ color: 'var(--accent)' }}>Only {selectedVariant!.stock} left</span>
+            <span style={{ color: 'var(--accent)' }}>فاضل {selectedVariant!.stock} بس</span>
           ) : (
-            <span style={{ color: 'var(--success)' }}>In stock</span>
+            <span style={{ color: 'var(--success)' }}>متاح</span>
           )}
         </div>
 
@@ -378,7 +384,7 @@ export function VariantSelector({
               <button
                 onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                 style={{ width: 44, height: 44, background: 'none', border: 'none', cursor: 'pointer', fontSize: 18 }}
-                aria-label="Decrease quantity"
+                aria-label="قلل الكمية"
               >
                 −
               </button>
@@ -386,13 +392,15 @@ export function VariantSelector({
               <button
                 onClick={() => setQuantity((q) => Math.min(selectedVariant?.stock ?? 20, q + 1))}
                 style={{ width: 44, height: 44, background: 'none', border: 'none', cursor: 'pointer', fontSize: 18 }}
-                aria-label="Increase quantity"
+                aria-label="زود الكمية"
               >
                 +
               </button>
             </div>
             {isOutOfStock && (
-              <span style={{ flex: 1, fontWeight: 700, color: 'var(--danger)' }}>Out of stock — خلصت</span>
+              <span dir="rtl" lang="ar" style={{ flex: 1, fontWeight: 700, color: 'var(--danger)' }}>
+                {selectedVariant ? 'المقاس ده خلص' : 'اللون ده خلص'}
+              </span>
             )}
           </div>
 
@@ -415,7 +423,7 @@ export function VariantSelector({
         </div>
 
         <ul
-          aria-label="Delivery and payment"
+          aria-label="الشحن والدفع"
           dir="rtl"
           lang="ar"
           style={{
@@ -446,7 +454,9 @@ export function VariantSelector({
         {sizeGuide}
 
         {selectedVariant && (
-          <p style={{ fontSize: 12, color: 'var(--ink-soft)' }}>SKU: {selectedVariant.sku}</p>
+          <p dir="rtl" lang="ar" style={{ fontSize: 12, color: 'var(--ink-soft)' }}>
+            كود المنتج: <bdi>{selectedVariant.sku}</bdi>
+          </p>
         )}
       </div>
       {Toast}

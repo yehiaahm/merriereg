@@ -58,6 +58,30 @@ export function measurementUnit(key: MeasurementKey): 'cm' | 'kg' {
   return key === 'WEIGHT' ? 'kg' : 'cm';
 }
 
+// Shopper-facing (Egyptian Arabic) wording. The English labels above are kept
+// for the admin size-chart editor.
+export const MEASUREMENT_LABELS_AR: Record<MeasurementKey, string> = {
+  HEIGHT: 'الطول',
+  WEIGHT: 'الوزن',
+  CHEST: 'الصدر',
+  WAIST: 'الوسط',
+  HIPS: 'الأرداف',
+  INSEAM: 'طول الرجل من الداخل',
+  LENGTH: 'طول القطعة',
+  SHOULDER: 'الكتف',
+  SLEEVE: 'الكم',
+};
+
+export function unitAr(key: MeasurementKey): 'سم' | 'كجم' {
+  return key === 'WEIGHT' ? 'كجم' : 'سم';
+}
+
+/** "من 177 لـ 189 سم" — a range inside an Arabic sentence (a bare "177–189" flips in RTL). */
+export function formatRangeAr(range: Range, unit: string): string {
+  const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+  return range.min === range.max ? `${fmt(range.min)} ${unit}` : `من ${fmt(range.min)} لـ ${fmt(range.max)} ${unit}`;
+}
+
 // How the customer should take each measurement — shown under each field.
 export const MEASURING_TIPS: Record<CustomerMeasurementKey, string> = {
   HEIGHT: 'Standing straight, without shoes.',
@@ -111,6 +135,13 @@ export const FIT_LABELS: Record<GarmentFit, string> = {
   OVERSIZED: 'Oversized',
 };
 
+export const FIT_LABELS_AR: Record<GarmentFit, string> = {
+  SLIM: 'ضيقة',
+  REGULAR: 'عادية',
+  RELAXED: 'مريحة',
+  OVERSIZED: 'أوفر سايز',
+};
+
 export const STRETCH_LABELS: Record<FabricStretch, string> = {
   NONE: 'No stretch',
   LOW: 'Low stretch',
@@ -154,6 +185,18 @@ export function normalizeSizeLabel(size: string): string {
   const numericX = compact.match(/^([2-6])X([SL])$/);
   if (numericX) return 'X'.repeat(Number(numericX[1])) + numericX[2];
   return compact;
+}
+
+/**
+ * The chart limited to the sizes the product is actually sold in (any colour,
+ * in stock or not), so the size table and Find My Size never offer a size the
+ * product doesn't come in. Falls back to the full chart when no label matches,
+ * rather than showing an empty table.
+ */
+export function chartForOfferedSizes(chart: SizeChartData, offeredSizes: string[]): SizeChartData {
+  const offered = new Set(offeredSizes.map(normalizeSizeLabel));
+  const sizes = chart.sizes.filter((s) => offered.has(normalizeSizeLabel(s.size)));
+  return sizes.length > 0 && sizes.length < chart.sizes.length ? { ...chart, sizes } : chart;
 }
 
 export function formatRange(range: Range, unit: string): string {

@@ -24,18 +24,18 @@ export async function POST(req: NextRequest) {
     include: { product: true },
   });
   if (!variant || !variant.active || variant.product.status !== 'ACTIVE') {
-    return NextResponse.json({ error: 'This product is not available.' }, { status: 409 });
+    return NextResponse.json({ error: 'القطعة دي مش متاحة دلوقتي.' }, { status: 409 });
   }
 
   const cart = await getOrCreateCart();
-  if (!cart) return NextResponse.json({ error: 'Could not create cart.' }, { status: 500 });
+  if (!cart) return NextResponse.json({ error: 'معرفناش نعمل السلة، جرب تاني.' }, { status: 500 });
 
   const existing = cart.items.find((i) => i.variantId === variantId);
   const nextQuantity = mode === 'set' ? quantity : (existing?.quantity ?? 0) + quantity;
 
   if (variant.stock < nextQuantity) {
     return NextResponse.json(
-      { error: `Only ${variant.stock} left in stock for ${variant.size} / ${variant.color}.` },
+      { error: `فاضل ${variant.stock} بس من مقاس ${variant.size}.` },
       { status: 409 }
     );
   }
@@ -59,13 +59,13 @@ export async function PATCH(req: NextRequest) {
   const { itemId, quantity } = parsed.data;
 
   const cart = await getCurrentCart();
-  if (!cart) return NextResponse.json({ error: 'Cart not found.' }, { status: 404 });
+  if (!cart) return NextResponse.json({ error: 'السلة مش موجودة.' }, { status: 404 });
 
   const item = cart.items.find((i) => i.id === itemId);
-  if (!item) return NextResponse.json({ error: 'Item not found in your cart.' }, { status: 404 });
+  if (!item) return NextResponse.json({ error: 'القطعة دي مش في السلة.' }, { status: 404 });
 
   if (item.variant.stock < quantity) {
-    return NextResponse.json({ error: `Only ${item.variant.stock} left in stock.` }, { status: 409 });
+    return NextResponse.json({ error: `فاضل ${item.variant.stock} بس.` }, { status: 409 });
   }
 
   await prisma.cartItem.update({ where: { id: itemId }, data: { quantity } });
@@ -82,10 +82,10 @@ export async function DELETE(req: NextRequest) {
   }
 
   const cart = await getCurrentCart();
-  if (!cart) return NextResponse.json({ error: 'Cart not found.' }, { status: 404 });
+  if (!cart) return NextResponse.json({ error: 'السلة مش موجودة.' }, { status: 404 });
 
   const item = cart.items.find((i) => i.id === parsed.data.itemId);
-  if (!item) return NextResponse.json({ error: 'Item not found in your cart.' }, { status: 404 });
+  if (!item) return NextResponse.json({ error: 'القطعة دي مش في السلة.' }, { status: 404 });
 
   await prisma.cartItem.delete({ where: { id: item.id } });
 

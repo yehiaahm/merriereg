@@ -70,7 +70,7 @@ describe('clear matches', () => {
     assert.equal(r.recommendedSize, 'M');
     assert.equal(r.alternativeSize, null);
     assert.equal(r.confidence, 'high');
-    assert.ok(r.reasons.some((x) => x.includes('within M')));
+    assert.ok(r.reasons.some((x) => x.includes('جوه رينج مقاس M')));
     assert.deepEqual(r.basis.measurementsUsed, ['HEIGHT', 'WEIGHT', 'CHEST']);
     assert.equal(r.basis.preliminaryOnly, false);
   });
@@ -86,7 +86,7 @@ describe('clear matches', () => {
     // Chest says M clearly; height/weight say XL.
     const r = recommendSize(BODY_TEE, input({ HEIGHT: 190, WEIGHT: 95, CHEST: 98.5 }), ALL_IN_STOCK, 'Black');
     assert.equal(r.recommendedSize, 'M');
-    assert.ok(r.warnings.some((w) => w.includes('height') && w.includes('above')));
+    assert.ok(r.warnings.some((w) => w.includes('الطول') && w.includes('أكبر من')));
   });
 });
 
@@ -98,7 +98,7 @@ describe('between two sizes', () => {
     assert.equal(r.recommendedSize, 'L');
     assert.equal(r.alternativeSize, 'M');
     assert.equal(r.confidence, 'medium');
-    assert.ok(r.reasons.some((x) => x.includes("between M and L")));
+    assert.ok(r.reasons.some((x) => x.includes('بين مقاس M و L')));
   });
 
   test('slim preference picks the smaller size', () => {
@@ -117,7 +117,7 @@ describe('between two sizes', () => {
     const stretchy: SizeChartData = { ...BODY_TEE, stretch: 'HIGH' };
     const r = recommendSize(stretchy, input({ CHEST: 102.5 }), ALL_IN_STOCK, 'Black');
     assert.equal(r.recommendedSize, 'M');
-    assert.ok(r.reasons.some((x) => x.includes('stretch')));
+    assert.ok(r.reasons.some((x) => x.includes('استرتش')));
   });
 
   test('exact tie with no-stretch fabric picks the larger size', () => {
@@ -148,7 +148,7 @@ describe('height and weight only', () => {
     assert.equal(r.recommendedSize, 'S');
     assert.equal(r.confidence, 'medium');
     assert.equal(r.basis.preliminaryOnly, true);
-    assert.ok(r.warnings.some((w) => w.includes('preliminary')));
+    assert.ok(r.warnings.some((w) => w.includes('مبدئي')));
   });
 
   test('overlapping height/weight ranges ask for a body measurement instead of guessing', () => {
@@ -190,7 +190,7 @@ describe('conflicting measurements', () => {
     assert.equal(r.status, 'recommended');
     assert.ok(['M', 'L'].includes(r.recommendedSize!));
     assert.notEqual(r.confidence, 'high');
-    assert.ok(r.reasons.some((x) => x.includes('point to different sizes')));
+    assert.ok(r.reasons.some((x) => x.includes('بتشاور على مقاسات مختلفة')));
   });
 });
 
@@ -199,13 +199,13 @@ describe('outside the chart', () => {
     const r = recommendSize(BODY_TEE, input({ CHEST: 130 }), ALL_IN_STOCK, 'Black');
     assert.equal(r.status, 'out_of_range');
     assert.equal(r.recommendedSize, null);
-    assert.ok(r.reasons[0].includes('above the largest size'));
+    assert.ok(r.reasons[0].includes('أكبر من أكبر مقاس'));
   });
 
   test('far below the smallest size refuses to recommend', () => {
     const r = recommendSize(BODY_TEE, input({ CHEST: 70 }), ALL_IN_STOCK, 'Black');
     assert.equal(r.status, 'out_of_range');
-    assert.ok(r.reasons[0].includes('below the smallest size'));
+    assert.ok(r.reasons[0].includes('أصغر من أصغر مقاس'));
   });
 
   test('slightly above the largest size recommends it with a warning', () => {
@@ -213,7 +213,7 @@ describe('outside the chart', () => {
     assert.equal(r.status, 'recommended');
     assert.equal(r.recommendedSize, 'XL');
     assert.equal(r.confidence, 'medium');
-    assert.ok(r.warnings.some((w) => w.includes('slightly above the largest')));
+    assert.ok(r.warnings.some((w) => w.includes('أكبر شوية من أكبر')));
   });
 });
 
@@ -223,7 +223,7 @@ describe('availability', () => {
     assert.equal(r.status, 'unavailable');
     assert.equal(r.recommendedSize, null);
     assert.equal(r.idealSize, 'M');
-    assert.ok(r.summary.includes('out of stock in Black'));
+    assert.ok(r.summary.includes('خلص في Black'));
   });
 
   test('suggests the in-stock neighbour when the customer is between sizes', () => {
@@ -233,14 +233,14 @@ describe('availability', () => {
     assert.equal(r.recommendedSize, 'M');
     assert.equal(r.alternativeSize, null);
     assert.equal(r.confidence, 'low');
-    assert.ok(r.warnings.some((w) => w.includes('Your best match is L')));
+    assert.ok(r.warnings.some((w) => w.includes('أنسب مقاس ليك L')));
   });
 
   test('inactive variants are treated as unavailable', () => {
     const variants = ALL_IN_STOCK.map((v) => (v.size === 'M' ? { ...v, active: false } : v));
     const r = recommendSize(BODY_TEE, input({ CHEST: 98.5 }), variants, 'Black');
     assert.equal(r.status, 'unavailable');
-    assert.ok(r.summary.includes('currently unavailable'));
+    assert.ok(r.summary.includes('مش متاح دلوقتي'));
   });
 
   test('only the selected color counts, and other colors with the size are listed', () => {
@@ -255,7 +255,7 @@ describe('availability', () => {
   test('a size the product is not made in is reported as such', () => {
     const r = recommendSize(BODY_TEE, input({ CHEST: 114 }), stock({ S: 5, M: 5, L: 5 }), 'Black');
     assert.equal(r.status, 'unavailable');
-    assert.ok(r.summary.includes("isn't made in XL"));
+    assert.ok(r.summary.includes('مش معمولة بمقاس XL'));
   });
 
   test('chart and variant size labels are matched loosely (2XL = XXL)', () => {
@@ -279,20 +279,20 @@ describe('garment charts', () => {
     assert.equal(r.recommendedSize, 'M');
     assert.equal(r.confidence, 'medium');
     assert.equal(r.basis.derivedFromGarment, true);
-    assert.ok(r.reasons.some((x) => x.includes('garment measures 106 cm')));
-    assert.ok(r.reasons.some((x) => x.includes('oversized fit')));
+    assert.ok(r.reasons.some((x) => x.includes('القطعة مقاسها 106 سم')));
+    assert.ok(r.reasons.some((x) => x.includes('قصّتها أوفر سايز')));
   });
 
   test('slim preference on an oversized product warns it will still fit loosely', () => {
     const r = recommendSize(GARMENT_OVERSIZED, input({ CHEST: 89 }, 'SLIM'), ALL_IN_STOCK, 'Black');
-    assert.ok(r.warnings.some((w) => w.includes('fit loosely')));
+    assert.ok(r.warnings.some((w) => w.includes('هتيجي واسعة')));
   });
 
   test('garment measurements without ease are never compared', () => {
     const noEase: SizeChartData = { ...GARMENT_OVERSIZED, ease: {} };
     const r = recommendSize(noEase, input({ CHEST: 89 }), ALL_IN_STOCK, 'Black');
     assert.equal(r.status, 'insufficient_data');
-    assert.ok(r.warnings.some((w) => w.includes("can't be converted reliably")));
+    assert.ok(r.warnings.some((w) => w.includes('مش هنقدر نحوّل')));
     assert.deepEqual(inputFieldsForChart(noEase), { required: [], optional: [] });
   });
 
@@ -307,7 +307,7 @@ describe('garment charts', () => {
     };
     const r = recommendSize(chart, input({ HEIGHT: 165, WEIGHT: 57 }), ALL_IN_STOCK, 'Black');
     assert.equal(r.recommendedSize, 'S');
-    assert.ok(r.warnings.some((w) => w.includes('intended ease')));
+    assert.ok(r.warnings.some((w) => w.includes('أوسع من الجسم بقد إيه')));
   });
 });
 
@@ -328,7 +328,7 @@ describe('missing or incomplete charts', () => {
     };
     const r = recommendSize(incomplete, input({ CHEST: 106 }), ALL_IN_STOCK, 'Black');
     assert.equal(r.recommendedSize, 'L');
-    assert.ok(r.warnings.some((w) => w.includes('no chest data for XL')));
+    assert.ok(r.warnings.some((w) => w.includes('مفيهوش الصدر لمقاس XL')));
   });
 
   test('no measurements entered asks for them', () => {

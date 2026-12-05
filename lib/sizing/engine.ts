@@ -28,11 +28,13 @@ import {
   CIRCUMFERENCE_KEYS,
   CUSTOMER_MEASUREMENT_KEYS,
   DIRECT_KEYS,
-  FIT_LABELS,
-  MEASUREMENT_LABELS,
+  // Shopper-facing messages are in Egyptian Arabic: the Arabic labels, units
+  // and range wording stand in for the English ones under the same names.
+  FIT_LABELS_AR as FIT_LABELS,
+  MEASUREMENT_LABELS_AR as MEASUREMENT_LABELS,
   PRELIMINARY_KEYS,
-  formatRange,
-  measurementUnit,
+  formatRangeAr as formatRange,
+  unitAr as measurementUnit,
   normalizeSizeLabel,
   type CustomerMeasurementKey,
   type FitPreference,
@@ -242,7 +244,7 @@ function fmt(n: number) {
 }
 
 function describe(key: CustomerMeasurementKey, value: number) {
-  return `${MEASUREMENT_LABELS[key].toLowerCase()} (${fmt(value)} ${measurementUnit(key)})`;
+  return `${MEASUREMENT_LABELS[key]} (${fmt(value)} ${measurementUnit(key)})`;
 }
 
 function capitalize(s: string) {
@@ -251,7 +253,7 @@ function capitalize(s: string) {
 
 function listSizes(sizes: string[]) {
   if (sizes.length <= 1) return sizes.join('');
-  return `${sizes.slice(0, -1).join(', ')} or ${sizes[sizes.length - 1]}`;
+  return `${sizes.slice(0, -1).join('، ')} أو ${sizes[sizes.length - 1]}`;
 }
 
 /** One plain-language line explaining how a measurement compares with a size. */
@@ -263,15 +265,15 @@ export function explainComparison(c: MeasurementComparison, size: string): strin
     const garment = formatRange(c.garment, unit);
     const fits = `${formatRange(c.range, unit)}`;
     if (c.position === 'within') {
-      return `${what} suits ${size}: the garment measures ${garment} and is designed with ${room} of room, which fits ${fits}.`;
+      return `${what} مناسب لمقاس ${size}: القطعة مقاسها ${garment} ومعمولة أوسع من الجسم بـ${room}، فبتناسب ${fits}.`;
     }
     const off = fmt(round1(deviation(c)));
-    return `${what} is ${off} ${unit} ${c.position} what ${size} is designed for (${fits}, from a garment measurement of ${garment}).`;
+    return `${what} ${c.position === 'above' ? 'أكبر' : 'أصغر'} بـ${off} ${unit} من اللي مقاس ${size} معمول له (${fits}، حسب مقاس القطعة ${garment}).`;
   }
-  const label = c.preliminary ? `${size}'s recommended range` : `${size}'s range`;
-  if (c.position === 'within') return `${what} is within ${label} (${formatRange(c.range, unit)}).`;
+  const label = c.preliminary ? `الرينج المقترح لمقاس ${size}` : `رينج مقاس ${size}`;
+  if (c.position === 'within') return `${what} جوه ${label} (${formatRange(c.range, unit)}).`;
   const off = fmt(round1(deviation(c)));
-  return `${what} is ${off} ${unit} ${c.position} ${label} (${formatRange(c.range, unit)}).`;
+  return `${what} ${c.position === 'above' ? 'أكبر' : 'أصغر'} بـ${off} ${unit} من ${label} (${formatRange(c.range, unit)}).`;
 }
 
 function emptyResult(status: RecommendationStatus, summary: string): SizeRecommendation {
@@ -328,11 +330,11 @@ export function recommendSize(
   if (comparableKeys.length === 0) {
     const result = emptyResult(
       'insufficient_data',
-      "This product's size chart doesn't include any measurements we can compare yours against, so we can't recommend a size."
+      'جدول مقاسات القطعة دي مفيهوش مقاسات نقدر نقارنها بمقاساتك، فمش هنقدر نرشحلك مقاس.'
     );
     if (garmentKeysWithoutEase.length > 0) {
       result.warnings.push(
-        'The chart lists garment measurements, but not how much room the garment is designed to have, so body measurements can\'t be converted reliably. Please use the size chart table instead.'
+        'الجدول فيه مقاسات القطعة نفسها بس مش كاتب هي أوسع من الجسم بقد إيه، فمش هنقدر نحوّل مقاسات جسمك بدقة. استخدم جدول المقاسات.'
       );
     }
     return result;
@@ -343,7 +345,7 @@ export function recommendSize(
     return typeof v === 'number' && Number.isFinite(v) && v > 0;
   });
   if (provided.length === 0) {
-    const result = emptyResult('insufficient_data', 'Enter your measurements to get a recommendation.');
+    const result = emptyResult('insufficient_data', 'اكتب مقاساتك عشان نرشحلك مقاس.');
     result.suggestedMeasurements = comparableKeys;
     return result;
   }
@@ -386,14 +388,14 @@ export function recommendSize(
   if (incomplete.length > 0) {
     const missing = provided.filter((key) => rows.some((r) => incomplete.includes(r.size) && !r.ranges[key]));
     warnings.push(
-      `The size chart has no ${missing.map((k) => MEASUREMENT_LABELS[k].toLowerCase()).join(' or ')} data for ${listSizes(incomplete)}, so ${incomplete.length === 1 ? 'that size wasn\'t' : 'those sizes weren\'t'} considered.`
+      `جدول المقاسات مفيهوش ${missing.map((k) => MEASUREMENT_LABELS[k]).join(' أو ')} لمقاس ${listSizes(incomplete)}، ف${incomplete.length === 1 ? 'المقاس ده متحسبش' : 'المقاسات دي متحسبتش'}.`
     );
   }
 
   if (scored.length === 0) {
     const result = emptyResult(
       'insufficient_data',
-      "This product's size chart is incomplete for the measurements you gave, so we can't recommend a size."
+      'جدول مقاسات القطعة دي ناقص بالنسبة للمقاسات اللي كتبتها، فمش هنقدر نرشحلك مقاس.'
     );
     result.warnings = warnings;
     return result;
@@ -408,17 +410,17 @@ export function recommendSize(
     const highest = last.row.ranges[key]!.range;
     const unit = measurementUnit(key);
     if (value > highest.max + OUT_OF_RANGE_STEPS * steps[key]) {
-      const result = emptyResult('out_of_range', "Your measurements are outside this product's size range.");
+      const result = emptyResult('out_of_range', 'مقاساتك برّه رينج مقاسات القطعة دي.');
       result.reasons.push(
-        `${capitalize(describe(key, value))} is above the largest size in this chart (${last.row.size}: ${formatRange(highest, unit)}).`
+        `${capitalize(describe(key, value))} أكبر من أكبر مقاس في الجدول (${last.row.size}: ${formatRange(highest, unit)}).`
       );
       result.warnings = warnings;
       return withBasis(result, provided, preliminaryOnly, scored);
     }
     if (value < lowest.min - OUT_OF_RANGE_STEPS * steps[key]) {
-      const result = emptyResult('out_of_range', "Your measurements are outside this product's size range.");
+      const result = emptyResult('out_of_range', 'مقاساتك برّه رينج مقاسات القطعة دي.');
       result.reasons.push(
-        `${capitalize(describe(key, value))} is below the smallest size in this chart (${first.row.size}: ${formatRange(lowest, unit)}).`
+        `${capitalize(describe(key, value))} أصغر من أصغر مقاس في الجدول (${first.row.size}: ${formatRange(lowest, unit)}).`
       );
       result.warnings = warnings;
       return withBasis(result, provided, preliminaryOnly, scored);
@@ -443,26 +445,26 @@ export function recommendSize(
     let why: string;
     if (input.preferredFit === 'OVERSIZED') {
       pick = larger;
-      why = 'You prefer a roomier fit, so we suggest the larger size.';
+      why = 'انت بتحب اللبس الواسع، فبنرشحلك المقاس الأكبر.';
     } else if (input.preferredFit === 'SLIM') {
       pick = smaller;
-      why = 'You prefer a closer fit, so we suggest the smaller size.';
+      why = 'انت بتحب اللبس الضيق، فبنرشحلك المقاس الأصغر.';
     } else if (Math.abs(runnerUp.score - best.score) > TIE_EPSILON) {
       pick = best;
-      why = `Your measurements are a little closer to ${best.row.size}.`;
+      why = `مقاساتك أقرب شوية لمقاس ${best.row.size}.`;
     } else if (stretchy) {
       pick = smaller;
-      why = 'This fabric has some stretch, so the smaller size should still be comfortable.';
+      why = 'القماش فيه استرتش، فالمقاس الأصغر هيبقى مريح برضه.';
     } else {
       pick = larger;
       why =
         chart.stretch === null
-          ? "We don't have stretch information for this fabric, so we suggest the larger size to avoid a tight fit."
-          : 'This fabric has little or no stretch, so we suggest the larger size to avoid a tight fit.';
+          ? 'معندناش معلومة عن استرتش القماش، فبنرشحلك المقاس الأكبر عشان ميجيش ضيق.'
+          : 'القماش مفيهوش استرتش تقريبًا، فبنرشحلك المقاس الأكبر عشان ميجيش ضيق.';
     }
     ideal = pick;
     other = pick === smaller ? larger : smaller;
-    reasons.push(`You're between ${smaller.row.size} and ${larger.row.size}. ${why}`);
+    reasons.push(`انت بين مقاس ${smaller.row.size} و ${larger.row.size}. ${why}`);
   }
 
   // ---- 4. Do the measurements disagree with each other? ----
@@ -483,16 +485,16 @@ export function recommendSize(
     const candidates = [...candidateRows].sort((a, b) => a.row.index - b.row.index).map((s) => s.row.size);
     const result = emptyResult(
       'needs_more_measurements',
-      `Your height and weight fit ${listSizes(candidates)} on this product's chart, so they can't tell those sizes apart.`
+      `طولك ووزنك مناسبين لمقاس ${listSizes(candidates)} في جدول القطعة دي، فمش كفاية نفرق بينهم.`
     );
     result.candidates = candidates;
     result.suggestedMeasurements = missingDirect;
     result.reasons.push(
-      `Add your ${missingDirect.map((k) => MEASUREMENT_LABELS[k].toLowerCase()).join(' or ')} measurement and we'll compare it with the chart directly.`
+      `ضيف مقاس ${missingDirect.map((k) => MEASUREMENT_LABELS[k]).join(' أو ')} وهنقارنه بالجدول على طول.`
     );
     if (conflict) {
       result.reasons.push(
-        drivingKeys.map((k) => `your ${MEASUREMENT_LABELS[k].toLowerCase()} matches ${listSizes(perKey.get(k)!.map((s) => s.row.size))}`).join(', but ').replace(/^./, (c) => c.toUpperCase()) + '.'
+        drivingKeys.map((k) => `${MEASUREMENT_LABELS[k]} بتاعك مناسب لمقاس ${listSizes(perKey.get(k)!.map((s) => s.row.size))}`).join('، بس ') + '.'
       );
     }
     result.warnings = warnings;
@@ -521,23 +523,21 @@ export function recommendSize(
   if (!purchasable.has(idealKey)) {
     const offeredVariant = offered.get(idealKey);
     const why = !offeredVariant
-      ? `isn't made in ${ideal.row.size}`
+      ? `القطعة دي مش معمولة بمقاس ${ideal.row.size}`
       : !offeredVariant.active
-        ? `${ideal.row.size} is currently unavailable in ${selectedColor}`
-        : `${ideal.row.size} is out of stock in ${selectedColor}`;
+        ? `مقاس ${ideal.row.size} مش متاح دلوقتي في ${selectedColor}`
+        : `مقاس ${ideal.row.size} خلص في ${selectedColor}`;
     if (other && purchasable.has(normalizeSizeLabel(other.row.size))) {
       chosen = other;
       alternative = null;
       substituted = true;
       warnings.push(
-        `Your best match is ${ideal.row.size}, but ${offeredVariant ? why : `this product ${why}`}. ${other.row.size} is the next-closest match for your measurements.`
+        `أنسب مقاس ليك ${ideal.row.size}، بس ${why}. مقاس ${other.row.size} هو الأقرب بعده لمقاساتك.`
       );
     } else {
       const result = emptyResult(
         'unavailable',
-        offeredVariant
-          ? `Your best match is ${ideal.row.size}, but ${why}.`
-          : `Your best match is ${ideal.row.size}, but this product ${why}.`
+        `أنسب مقاس ليك ${ideal.row.size}، بس ${why}.`
       );
       result.idealSize = ideal.row.size;
       result.comparisons = ideal.comparisons;
@@ -545,7 +545,7 @@ export function recommendSize(
       result.reasons = [...reasons, ...ideal.comparisons.filter((c) => !c.preliminary || preliminaryOnly).map((c) => explainComparison(c, ideal.row.size))];
       result.warnings = [
         ...warnings,
-        "None of the sizes that are in stock is a close enough match for us to recommend it instead.",
+        'مفيش مقاس متاح قريب كفاية من مقاساتك عشان نرشحه بداله.',
       ];
       return withBasis(result, provided, preliminaryOnly, scored);
     }
@@ -570,16 +570,16 @@ export function recommendSize(
   }
   if (conflict) {
     reasons.push(
-      `Your measurements point to different sizes (${drivingKeys
-        .map((k) => `${MEASUREMENT_LABELS[k].toLowerCase()}: ${listSizes(perKey.get(k)!.map((s) => s.row.size))}`)
-        .join('; ')}), so we chose the size that fits best overall.`
+      `مقاساتك بتشاور على مقاسات مختلفة (${drivingKeys
+        .map((k) => `${MEASUREMENT_LABELS[k]}: ${listSizes(perKey.get(k)!.map((s) => s.row.size))}`)
+        .join('؛ ')})، فاخترنا المقاس الأنسب في المجمل.`
     );
   }
   if (!preliminaryOnly) {
     for (const c of chosen.comparisons) {
       if (c.preliminary && c.position !== 'within') {
         warnings.push(
-          `Your ${MEASUREMENT_LABELS[c.key].toLowerCase()} (${fmt(c.value)} ${measurementUnit(c.key)}) is ${c.position} the range this chart lists for ${size} (${formatRange(c.range, measurementUnit(c.key))}).`
+          `${MEASUREMENT_LABELS[c.key]} بتاعك (${fmt(c.value)} ${measurementUnit(c.key)}) ${c.position === 'above' ? 'أكبر من' : 'أصغر من'} الرينج اللي الجدول كاتبه لمقاس ${size} (${formatRange(c.range, measurementUnit(c.key))}).`
         );
       }
     }
@@ -587,35 +587,35 @@ export function recommendSize(
   if (preliminaryOnly) {
     warnings.push(
       missingDirect.length > 0
-        ? `This is a preliminary estimate based on height and weight only. Adding your ${missingDirect.map((k) => MEASUREMENT_LABELS[k].toLowerCase()).join(' or ')} will make it more reliable.`
-        : `This product's chart only lists ${comparableKeys
+        ? `ده ترشيح مبدئي على الطول والوزن بس. لو ضفت ${missingDirect.map((k) => MEASUREMENT_LABELS[k]).join(' أو ')} هيبقى أدق.`
+        : `جدول القطعة دي فيه ${comparableKeys
             .filter(isPreliminary)
-            .map((k) => MEASUREMENT_LABELS[k].toLowerCase())
-            .join(' and ')} ranges, so this is a preliminary estimate — body shape can change which size fits best.`
+            .map((k) => MEASUREMENT_LABELS[k])
+            .join(' و')} بس، فده ترشيح مبدئي — شكل الجسم ممكن يغيّر المقاس الأنسب.`
     );
   }
   if (!between && chosen.comparisons.some((c) => drivingKeys.includes(c.key) && c.position !== 'within')) {
     const isEdge = chosen === first || chosen === last;
     warnings.push(
       isEdge
-        ? `Your measurements are slightly ${chosen === last ? 'above the largest' : 'below the smallest'} size in this chart, so ${size} may fit ${chosen === last ? 'snugly' : 'loosely'}.`
-        : `Your measurements don't fall exactly within ${size}'s range, but it's the closest match.`
+        ? `مقاساتك ${chosen === last ? 'أكبر شوية من أكبر' : 'أصغر شوية من أصغر'} مقاس في الجدول، فمقاس ${size} ممكن ييجي ${chosen === last ? 'ضيق شوية' : 'واسع شوية'}.`
+        : `مقاساتك مش جوه رينج مقاس ${size} بالظبط، بس هو الأقرب.`
     );
   }
   if (chart.fit) {
-    const cut = FIT_LABELS[chart.fit].toLowerCase();
+    const cut = FIT_LABELS[chart.fit];
     if (chart.fit === 'OVERSIZED' || chart.fit === 'RELAXED') {
-      reasons.push(`This product is cut with a ${cut} fit, and its chart already accounts for that — so your measured size gives the intended look.`);
+      reasons.push(`القطعة دي قصّتها ${cut}، والجدول حاسب حساب ده — فمقاسك هيديك الشكل المقصود.`);
       if (input.preferredFit === 'SLIM') {
-        warnings.push(`This product is designed with a ${cut} cut, so it will fit loosely even in your recommended size.`);
+        warnings.push(`القطعة دي قصّتها ${cut}، فهتيجي واسعة حتى في المقاس المرشح.`);
       }
     } else if (chart.fit === 'SLIM' && input.preferredFit === 'OVERSIZED') {
-      warnings.push("This product is designed with a slim cut — it isn't intended to be worn oversized.");
+      warnings.push('القطعة دي قصّتها ضيقة — مش معمولة تتلبس أوفر سايز.');
     }
   }
   if (garmentKeysWithoutEase.length > 0) {
     warnings.push(
-      `The chart's garment ${garmentKeysWithoutEase.map((k) => MEASUREMENT_LABELS[k].toLowerCase()).join(' and ')} measurement${garmentKeysWithoutEase.length > 1 ? 's' : ''} couldn't be compared with your body because the intended ease isn't specified.`
+      `مقدرناش نقارن ${garmentKeysWithoutEase.map((k) => MEASUREMENT_LABELS[k]).join(' و')} القطعة بجسمك، لأن الجدول مش كاتب القطعة أوسع من الجسم بقد إيه.`
     );
   }
 
@@ -628,8 +628,8 @@ export function recommendSize(
     alternativeSize,
     confidence,
     summary: alternativeSize
-      ? `${recommendedSize} is the best match for your measurements, with ${alternativeSize} as a close alternative.`
-      : `${recommendedSize} is the best match for your measurements.`,
+      ? `مقاس ${recommendedSize} هو الأنسب لمقاساتك، و ${alternativeSize} كمان قريب.`
+      : `مقاس ${recommendedSize} هو الأنسب لمقاساتك.`,
     reasons,
     warnings,
     comparisons: chosen.comparisons,

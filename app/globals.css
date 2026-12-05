@@ -79,6 +79,12 @@ textarea {
   font-size: 12px;
   color: var(--ink-soft);
 }
+/* Letter-spacing pulls Arabic letters apart and breaks their joins. */
+.eyebrow:lang(ar),
+.mr-eyebrow:lang(ar) {
+  letter-spacing: 0;
+  font-size: 13px;
+}
 
 .mr-h1 {
   font-family: var(--display);

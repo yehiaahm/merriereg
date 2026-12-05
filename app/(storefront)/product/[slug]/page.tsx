@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { getProductBySlug } from '@/lib/products';
 import { getSizeChartForProduct } from '@/lib/sizing/charts';
+import { chartForOfferedSizes } from '@/lib/sizing/measurements';
 import { getCurrentWishlist, wishlistedProductIds } from '@/lib/wishlist';
 import { VariantSelector } from '@/components/VariantSelector';
 import { WishlistButton } from '@/components/WishlistButton';
@@ -26,7 +27,9 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     notFound();
   }
 
-  const [wishlist, sizeChart] = await Promise.all([getCurrentWishlist(), getSizeChartForProduct(product.id)]);
+  const [wishlist, fullChart] = await Promise.all([getCurrentWishlist(), getSizeChartForProduct(product.id)]);
+  // Only the sizes this product is made in (e.g. no XS row when there's no XS).
+  const sizeChart = fullChart && chartForOfferedSizes(fullChart, product.variants.map((v) => v.size));
   const isWishlisted = wishlistedProductIds(wishlist).has(product.id);
   const leadVariant = product.variants.find((v) => v.active && v.stock > 0) ?? product.variants[0];
 
@@ -60,8 +63,12 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
       </div>
 
       <section style={{ marginTop: 64, maxWidth: 800 }}>
-        <h2 style={{ fontSize: 22, marginBottom: 12 }}>Description</h2>
-        <p style={{ color: 'var(--ink-soft)', lineHeight: 1.7, whiteSpace: 'pre-line' }}>{product.description}</p>
+        <h2 dir="rtl" lang="ar" style={{ fontSize: 22, marginBottom: 12 }}>
+          تفاصيل المنتج
+        </h2>
+        <p dir="auto" style={{ color: 'var(--ink-soft)', lineHeight: 1.7, whiteSpace: 'pre-line' }}>
+          {product.description}
+        </p>
       </section>
 
       {/* Fixed WhatsApp button for size questions. */}

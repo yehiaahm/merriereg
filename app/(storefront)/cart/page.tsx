@@ -1,10 +1,14 @@
 import Link from 'next/link';
 import { getCurrentCart, cartTotals } from '@/lib/cart';
-import { formatEGP } from '@/lib/money';
+import { formatEGP, formatEgpAr } from '@/lib/money';
 import { bundleDiscount } from '@/lib/promotions';
 import { CartItemRow } from '@/components/CartItemRow';
+import { SHIPPING_ZONES } from '@/lib/shipping';
 
-export const metadata = { title: 'Your Cart' };
+// Cheapest delivery rate (Cairo & Giza), from the same table checkout charges.
+const MIN_SHIPPING = Math.min(...SHIPPING_ZONES.map((z) => z.rate));
+
+export const metadata = { title: 'السلة' };
 export const dynamic = 'force-dynamic';
 
 export default async function CartPage() {
@@ -20,14 +24,14 @@ export default async function CartPage() {
   );
 
   return (
-    <main className="container" style={{ padding: '48px 24px 100px' }}>
-      <h1 style={{ fontSize: 'clamp(28px, 5vw, 48px)', marginBottom: 32 }}>Your Cart</h1>
+    <main className="container" dir="rtl" lang="ar" style={{ padding: '48px 24px 100px' }}>
+      <h1 style={{ fontSize: 'clamp(28px, 5vw, 48px)', marginBottom: 32 }}>السلة</h1>
 
       {items.length === 0 ? (
         <div style={{ textAlign: 'center', padding: '60px 0' }}>
-          <p style={{ color: 'var(--ink-soft)', marginBottom: 20 }}>Your cart is empty.</p>
+          <p style={{ color: 'var(--ink-soft)', marginBottom: 20 }}>السلة فاضية.</p>
           <Link href="/products" className="btn btn-primary">
-            Continue Shopping
+            كمّل تسوق
           </Link>
         </div>
       ) : (
@@ -54,8 +58,10 @@ export default async function CartPage() {
           <div>
             <div style={{ border: '1px solid var(--line)', padding: 24, background: 'var(--cream-2)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12 }}>
-                <span>Subtotal</span>
-                <span style={{ fontWeight: 700 }}>{formatEGP(subtotal)}</span>
+                <span>المجموع</span>
+                <span dir="ltr" style={{ fontWeight: 700 }}>
+                  {formatEGP(subtotal)}
+                </span>
               </div>
               {bundle.groups.map((g) => (
                 <div
@@ -68,14 +74,20 @@ export default async function CartPage() {
                   }}
                 >
                   <span>{g.label}</span>
-                  <span style={{ fontWeight: 700 }}>-{formatEGP(g.amount)}</span>
+                  <span dir="ltr" style={{ fontWeight: 700 }}>
+                    -{formatEGP(g.amount)}
+                  </span>
                 </div>
               ))}
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12 }}>
+                <span>الشحن</span>
+                <span style={{ fontWeight: 700 }}>من {formatEgpAr(MIN_SHIPPING)}</span>
+              </div>
               <p style={{ fontSize: 12, color: 'var(--ink-soft)', marginBottom: 20 }}>
-                Shipping calculated at checkout. Have a promo code? Enter it at checkout.
+                الشحن بيتحدد حسب المحافظة في صفحة الطلب. معاك كود خصم؟ هتكتبه هناك.
               </p>
               <Link href="/checkout" className="btn btn-primary" style={{ width: '100%' }}>
-                Checkout
+                كمّل الطلب
               </Link>
             </div>
           </div>

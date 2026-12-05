@@ -3,8 +3,9 @@
 
 import {
   CUSTOMER_LIMITS,
-  MEASUREMENT_LABELS,
+  MEASUREMENT_LABELS_AR as MEASUREMENT_LABELS,
   measurementUnit,
+  unitAr,
   type CustomerMeasurementKey,
 } from './measurements';
 import type { CustomerMeasurements } from './engine';
@@ -16,7 +17,7 @@ const NUMBER_PATTERN = /^\d{1,3}(\.\d{1,2})?$/;
 const CM_PER_INCH = 2.54;
 
 function unitWord(key: CustomerMeasurementKey) {
-  return measurementUnit(key) === 'kg' ? 'kilograms' : 'centimetres';
+  return measurementUnit(key) === 'kg' ? 'الكيلو' : 'السنتيمتر';
 }
 
 function example(key: CustomerMeasurementKey) {
@@ -38,15 +39,15 @@ function outOfRangeMessage(key: CustomerMeasurementKey, value: number): string {
 
   // Catch the common wrong-unit mistakes explicitly instead of a bare range error.
   if (key === 'HEIGHT' && value < 10) {
-    return 'That looks like feet. Please enter your height in centimetres (e.g. 175).';
+    return 'الرقم ده شكله بالقدم. اكتب طولك بالسنتيمتر (مثلًا 175).';
   }
   if (key === 'WEIGHT' && value > max) {
-    return `Please enter your weight in kilograms, between ${min} and ${max} kg.`;
+    return `اكتب وزنك بالكيلو، من ${min} لـ ${max} كجم.`;
   }
   if (unit === 'cm' && value < min && value * CM_PER_INCH >= min && value * CM_PER_INCH <= max) {
-    return `That looks like inches. Please enter centimetres (1 in = 2.54 cm, so ${value} in ≈ ${Math.round(value * CM_PER_INCH)} cm).`;
+    return `الرقم ده شكله بالبوصة. اكتبه بالسنتيمتر (البوصة = 2.54 سم، يعني ${value} بوصة ≈ ${Math.round(value * CM_PER_INCH)} سم).`;
   }
-  return `${label} must be between ${min} and ${max} ${unit}.`;
+  return `${label} لازم يكون من ${min} لـ ${max} ${unitAr(key)}.`;
 }
 
 /** Parses one field. Accepts a comma as the decimal separator. */
@@ -72,12 +73,12 @@ export function validateMeasurements(
     const raw = (values[key] ?? '').trim();
     const label = MEASUREMENT_LABELS[key];
     if (raw === '') {
-      if (fields.required.includes(key)) errors[key] = `Enter your ${label.toLowerCase()} in ${unitWord(key)}.`;
+      if (fields.required.includes(key)) errors[key] = `اكتب ${label} بـ${unitWord(key)}.`;
       continue;
     }
     const value = parseMeasurement(raw);
     if (value === null || value <= 0) {
-      errors[key] = `Enter a number in ${unitWord(key)}, e.g. ${example(key)}.`;
+      errors[key] = `اكتب رقم بـ${unitWord(key)}، مثلًا ${example(key)}.`;
       continue;
     }
     const { min, max } = CUSTOMER_LIMITS[key];

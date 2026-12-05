@@ -37,7 +37,7 @@ export function CartItemRow({ item }: { item: Item }) {
     const data = await res.json();
     setBusy(false);
     if (!res.ok) {
-      show(data.error ?? 'Could not update quantity.', 'error');
+      show(data.error ?? 'معرفناش نغير الكمية، جرب تاني.', 'error');
       return;
     }
     posthog.capture('cart_quantity_updated', {
@@ -59,7 +59,7 @@ export function CartItemRow({ item }: { item: Item }) {
     setBusy(false);
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
-      show(data.error ?? 'Could not remove item.', 'error');
+      show(data.error ?? 'معرفناش نشيل القطعة، جرب تاني.', 'error');
       return;
     }
     posthog.capture('cart_item_removed', {
@@ -78,19 +78,23 @@ export function CartItemRow({ item }: { item: Item }) {
       </div>
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <div style={{ fontWeight: 700 }}>{item.variant.product.name}</div>
+          <div dir="auto" style={{ fontWeight: 700 }}>
+            {item.variant.product.name}
+          </div>
         </div>
         <div style={{ fontSize: 13, color: 'var(--ink-soft)' }}>
-          {item.variant.color} / {item.variant.size}
+          اللون: <bdi>{item.variant.color}</bdi> · المقاس: <bdi>{item.variant.size}</bdi>
         </div>
-        <div style={{ fontSize: 14 }}>{formatEGP(item.variant.price)}</div>
+        <div dir="ltr" style={{ fontSize: 14, textAlign: 'right' }}>
+          {formatEGP(item.variant.price)}
+        </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 4 }}>
           <div style={{ display: 'flex', alignItems: 'center', border: '1px solid var(--line)' }}>
             <button
               disabled={busy}
               onClick={() => updateQuantity(item.quantity - 1)}
               style={{ width: 36, height: 36, background: 'none', border: 'none', cursor: 'pointer' }}
-              aria-label="Decrease quantity"
+              aria-label="قلل الكمية"
             >
               −
             </button>
@@ -99,7 +103,7 @@ export function CartItemRow({ item }: { item: Item }) {
               disabled={busy || item.quantity >= item.variant.stock}
               onClick={() => updateQuantity(item.quantity + 1)}
               style={{ width: 36, height: 36, background: 'none', border: 'none', cursor: 'pointer' }}
-              aria-label="Increase quantity"
+              aria-label="زود الكمية"
             >
               +
             </button>
@@ -117,11 +121,13 @@ export function CartItemRow({ item }: { item: Item }) {
               cursor: 'pointer',
             }}
           >
-            Remove
+            شيل
           </button>
         </div>
       </div>
-      <div style={{ fontWeight: 700, textAlign: 'right' }}>{formatEGP(item.variant.price * item.quantity)}</div>
+      <div dir="ltr" style={{ fontWeight: 700 }}>
+        {formatEGP(item.variant.price * item.quantity)}
+      </div>
       {Toast}
     </div>
   );

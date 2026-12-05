@@ -4,11 +4,15 @@
 // plain data in its own file so tests/sizing/seed-charts.test.ts can validate
 // every chart against the same schema the admin API uses.
 //
-// Conversions: 1 in = 2.54 cm. Heights are the feet/inches bounds from the
-// table (5'2" = 157.5 cm). The table's open-ended rows ("5'2 and under",
-// "6'3 +") are bounded by the finder's own input limits (120–230 cm), and the
-// gaps the table leaves between rows (e.g. 5'2–5'4) are left as gaps — the
-// engine picks the closest size and says it's an estimate.
+// Conversions: 1 in = 2.54 cm. Heights started from the feet/inches bounds in
+// the table (5'4" = 162.6 cm) and were then rounded to whole centimetres with
+// no gaps between rows: the owner's table skipped some heights (e.g. 5'2"–5'4",
+// 5'9"–5'10"), so a shopper who is 160, 176 or 189 cm found no size at all.
+// Each gap is split at its middle. The open-ended rows are bounded by the
+// finder's own input limits (120–230 cm).
+//
+// MERRIER doesn't make XS, so the table's XS row ("5'2 and under") is folded
+// into S: S is the smallest size and covers everyone below M.
 //
 // Garment waist/length/chest are stored for display. The tables give no
 // "ease" (how much roomier the garment is than the body), so they are
@@ -32,11 +36,10 @@ export const SIZE_CHARTS = [
     verified: true,
     ease: {},
     sizes: [
-      { size: 'XS', measurements: { HEIGHT: r(120, 157.5), WAIST: r(68.58), LENGTH: r(88.9) } },
-      { size: 'S', measurements: { HEIGHT: r(162.6, 167.6), WAIST: r(71.12), LENGTH: r(96.52) } },
-      { size: 'M', measurements: { HEIGHT: r(167.6, 180.3), WAIST: r(76.2), LENGTH: r(104.14) } },
-      { size: 'L', measurements: { HEIGHT: r(182.9, 190.5), WAIST: r(83.82), LENGTH: r(110.5) } },
-      { size: 'XL', measurements: { HEIGHT: r(190.5, 230), WAIST: r(88.9), LENGTH: r(114.3) } },
+      { size: 'S', measurements: { HEIGHT: r(120, 167), WAIST: r(71.12), LENGTH: r(96.52) } },
+      { size: 'M', measurements: { HEIGHT: r(168, 181), WAIST: r(76.2), LENGTH: r(104.14) } },
+      { size: 'L', measurements: { HEIGHT: r(182, 190), WAIST: r(83.82), LENGTH: r(110.5) } },
+      { size: 'XL', measurements: { HEIGHT: r(191, 230), WAIST: r(88.9), LENGTH: r(114.3) } },
     ],
   },
   {
@@ -66,11 +69,10 @@ export const SIZE_CHARTS = [
     verified: true,
     ease: {},
     sizes: [
-      { size: 'XS', measurements: { HEIGHT: r(120, 157.5), CHEST: r(57.15), LENGTH: r(58.5) } },
-      { size: 'S', measurements: { HEIGHT: r(162.6, 167.6), CHEST: r(61), LENGTH: r(62.3) } },
-      { size: 'M', measurements: { HEIGHT: r(167.6, 175.3), CHEST: r(62.3), LENGTH: r(64.8) } },
-      { size: 'L', measurements: { HEIGHT: r(177.8, 188), CHEST: r(66.04), LENGTH: r(68.58) } },
-      { size: 'XL', measurements: { HEIGHT: r(190.5, 230), CHEST: r(69), LENGTH: r(72.4) } },
+      { size: 'S', measurements: { HEIGHT: r(120, 167), CHEST: r(61), LENGTH: r(62.3) } },
+      { size: 'M', measurements: { HEIGHT: r(168, 176), CHEST: r(62.3), LENGTH: r(64.8) } },
+      { size: 'L', measurements: { HEIGHT: r(177, 189), CHEST: r(66.04), LENGTH: r(68.58) } },
+      { size: 'XL', measurements: { HEIGHT: r(190, 230), CHEST: r(69), LENGTH: r(72.4) } },
     ],
   },
 ];

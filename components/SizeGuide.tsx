@@ -1,28 +1,24 @@
 import type { MeasurementKey, Range, SizeChartData } from '@/lib/sizing/measurements';
-import { MEASUREMENT_KEYS, measurementUnit } from '@/lib/sizing/measurements';
+import { MEASUREMENT_KEYS, MEASUREMENT_LABELS_AR, measurementUnit } from '@/lib/sizing/measurements';
 import { whatsappLink } from '@/lib/store-policy';
 
 // Product-page size guide: the product's verified size chart as a plain table
 // in centimetres, plus the "model is 180 cm wearing L" line, so shoppers can
 // pick a size without asking. Server-renderable (no state).
 
-const LABELS_AR: Record<MeasurementKey, string> = {
-  HEIGHT: 'الطول',
-  WEIGHT: 'الوزن',
-  CHEST: 'الصدر',
-  WAIST: 'الوسط',
-  HIPS: 'الأرداف',
-  INSEAM: 'طول الرجل من الداخل',
-  LENGTH: 'طول القطعة',
-  SHOULDER: 'الكتف',
-  SLEEVE: 'الكم',
-};
-
-function formatRange(r: Range | undefined): string {
+// The smallest and largest rows of a height/weight column are open-ended in
+// practice (stored as the finder's 120–230 cm input limits), so they read
+// "167 أو أقل" and "190+" instead of "120–167" and "190–230".
+function formatRange(r: Range | undefined, edge: 'first' | 'last' | null): string {
   if (!r) return '—';
   const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
-  return r.min === r.max ? fmt(r.min) : `${fmt(r.min)}–${fmt(r.max)}`;
+  if (r.min === r.max) return fmt(r.min);
+  if (edge === 'first') return `${fmt(r.max)} أو أقل`;
+  if (edge === 'last') return `${fmt(r.min)}+`;
+  return `${fmt(r.min)}–${fmt(r.max)}`;
 }
+
+const OPEN_ENDED: MeasurementKey[] = ['HEIGHT', 'WEIGHT'];
 
 export const SIZE_GUIDE_ID = 'size-guide';
 
@@ -53,7 +49,7 @@ export function SizeGuide({
                   <th scope="col">المقاس</th>
                   {keys.map((k) => (
                     <th key={k} scope="col">
-                      {LABELS_AR[k]}
+                      {MEASUREMENT_LABELS_AR[k]}
                       {flat && (k === 'CHEST' || k === 'WAIST' || k === 'HIPS') ? ' (عرض)' : ''}
                       <span className="sg-unit"> {measurementUnit(k) === 'kg' ? 'كجم' : 'سم'}</span>
                     </th>
@@ -61,16 +57,28 @@ export function SizeGuide({
                 </tr>
               </thead>
               <tbody>
-                {chart.sizes.map((s) => (
+                {chart.sizes.map((s, i) => (
                   <tr key={s.size}>
                     <th scope="row" dir="ltr">
                       {s.size}
                     </th>
-                    {keys.map((k) => (
-                      <td key={k} dir="ltr">
-                        {formatRange(s.measurements[k])}
-                      </td>
-                    ))}
+                    {keys.map((k) => {
+                      const edge =
+                        !OPEN_ENDED.includes(k) || chart.sizes.length < 2
+                          ? null
+                          : i === 0
+                            ? 'first'
+                            : i === chart.sizes.length - 1
+                              ? 'last'
+                              : null;
+                      const text = formatRange(s.measurements[k], edge);
+                      // Number ranges stay LTR ("168–176" would flip in RTL); the Arabic "أو أقل" reads RTL.
+                      return (
+                        <td key={k} dir={edge === 'first' ? 'rtl' : 'ltr'}>
+                          {text}
+                        </td>
+                      );
+                    })}
                   </tr>
                 ))}
               </tbody>

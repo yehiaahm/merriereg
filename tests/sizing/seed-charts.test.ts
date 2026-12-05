@@ -10,7 +10,7 @@ import { recommendSize, inputFieldsForChart } from '../../lib/sizing/engine';
 
 type Entry = { name: string; categorySlugs: string[]; [k: string]: unknown };
 
-const stockAll = ['XS', 'S', 'M', 'L', 'XL'].map((size) => ({ size, color: 'Grey', stock: 5, active: true }));
+const stockAll = ['S', 'M', 'L', 'XL'].map((size) => ({ size, color: 'Grey', stock: 5, active: true }));
 const toChart = (c: Entry) =>
   parseStoredChart({ id: c.name, notes: null, fit: null, stretch: null, ...(c as object) } as Parameters<typeof parseStoredChart>[0])!;
 
@@ -29,14 +29,14 @@ describe('owner-supplied size charts', () => {
     assert.deepEqual(inputFieldsForChart(chart), { required: ['HEIGHT'], optional: [] });
   });
 
-  test('sweats chart: heights map to the sizes in the table (cm conversions of the feet/inches rows)', () => {
+  test('sweats chart: heights map to the sizes in the table', () => {
     const chart = toChart((SIZE_CHARTS as Entry[])[0]);
     const pick = (h: number) => recommendSize(chart, { measurements: { HEIGHT: h }, preferredFit: null }, stockAll, 'Grey');
-    assert.equal(pick(150).recommendedSize, 'XS'); // 4'11"
-    assert.equal(pick(165).recommendedSize, 'S'); // 5'5"
-    assert.equal(pick(175).recommendedSize, 'M'); // 5'9"
-    assert.equal(pick(186).recommendedSize, 'L'); // 6'1"
-    assert.equal(pick(195).recommendedSize, 'XL'); // 6'5"
+    assert.equal(pick(150).recommendedSize, 'S'); // no XS: S is the smallest size
+    assert.equal(pick(165).recommendedSize, 'S');
+    assert.equal(pick(175).recommendedSize, 'M');
+    assert.equal(pick(186).recommendedSize, 'L');
+    assert.equal(pick(195).recommendedSize, 'XL');
   });
 
   test('sweats chart: height-only results are labelled preliminary and never high confidence', () => {
@@ -48,19 +48,24 @@ describe('owner-supplied size charts', () => {
     }
   });
 
-  test('sweats chart: a height in the gap between two rows is an estimate between two sizes', () => {
-    const chart = toChart((SIZE_CHARTS as Entry[])[0]);
-    const r = recommendSize(chart, { measurements: { HEIGHT: 160 }, preferredFit: null }, stockAll, 'Grey');
-    assert.equal(r.status, 'recommended');
-    assert.ok(['XS', 'S'].includes(r.recommendedSize!));
-    assert.ok(r.alternativeSize !== null);
-  });
+  for (const c of SIZE_CHARTS as Entry[]) {
+    test(`"${c.name}": no XS row, and every whole-cm height from 120 to 230 falls inside exactly one size`, () => {
+      const chart = toChart(c);
+      assert.ok(!chart.sizes.some((s) => s.size === 'XS'));
+      for (let h = 120; h <= 230; h++) {
+        const rows = chart.sizes.filter((s) => s.measurements.HEIGHT!.min <= h && h <= s.measurements.HEIGHT!.max);
+        assert.equal(rows.length, 1, `${h} cm matches ${rows.map((r) => r.size).join(', ') || 'no size'}`);
+      }
+    });
+  }
 
-  test('sizes MERRIER does not make (XS) are reported as unavailable, not substituted blindly', () => {
-    const chart = toChart((SIZE_CHARTS as Entry[])[0]);
-    const noXS = stockAll.filter((v) => v.size !== 'XS');
-    const r = recommendSize(chart, { measurements: { HEIGHT: 150 }, preferredFit: null }, noXS, 'Grey');
-    assert.equal(r.status, 'unavailable');
-    assert.equal(r.idealSize, 'XS');
+  test('hoodie chart: 160, 176 and 189 cm (gaps in the original table) get a recommendation that includes their row', () => {
+    const chart = toChart((SIZE_CHARTS as Entry[])[1]);
+    for (const [h, size] of [[160, 'S'], [176, 'M'], [189, 'L']] as const) {
+      const r = recommendSize(chart, { measurements: { HEIGHT: h }, preferredFit: null }, stockAll, 'Grey');
+      assert.equal(r.status, 'recommended');
+      // At a row's edge the engine sizes up and offers the table's size as the alternative.
+      assert.ok([r.recommendedSize, r.alternativeSize].includes(size), `${h} cm → ${r.recommendedSize}/${r.alternativeSize}`);
+    }
   });
 });
