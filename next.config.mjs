@@ -14,12 +14,10 @@
 // production build — see React's own console warning), so 'unsafe-eval' is
 // scoped to development only rather than weakening the production policy.
 const isDev = process.env.NODE_ENV !== 'production';
-const posthogHost = process.env.NEXT_PUBLIC_POSTHOG_HOST;
-const posthogAssetsHost = posthogHost?.replace('.i.posthog.com', '-assets.i.posthog.com');
 
 const CSP = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''}${posthogAssetsHost ? ` ${posthogAssetsHost}` : ''} https://connect.facebook.net https://www.clarity.ms https://*.clarity.ms`,
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''} https://connect.facebook.net https://www.clarity.ms https://*.clarity.ms`,
   // Google Fonts stylesheet, loaded via a <link> in app/layout.tsx.
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   // Product images are admin-pasted links to arbitrary hosts (see images.remotePatterns below);
@@ -27,7 +25,7 @@ const CSP = [
   "img-src 'self' data: https:",
   // Google Fonts serves the actual font files from a separate host.
   "font-src 'self' data: https://fonts.gstatic.com",
-  `connect-src 'self'${posthogHost ? ` ${posthogHost}` : ''} https://www.facebook.com https://connect.facebook.net https://*.clarity.ms https://c.bing.com`,
+  "connect-src 'self' https://www.facebook.com https://connect.facebook.net https://*.clarity.ms https://c.bing.com",
   "worker-src 'self' blob:",
   // Meta's Pixel sends larger events (e.g. with its automatic page/product
   // details) as a POST from a hidden iframe to www.facebook.com/tr instead of

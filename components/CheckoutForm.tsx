@@ -7,7 +7,6 @@ import { SHIPPING_ZONES, LOCATION_LABELS_AR, ZONE_LABELS_AR, calculateShippingCo
 import { calculateCartDiscount, describeDiscountRule, type DiscountRule } from '@/lib/promotions';
 import { EG_MOBILE_RE, normalizePhoneInput } from '@/lib/validation';
 import { COD_TEXT_AR, DELIVERY_TEXT_AR, EXCHANGE_TEXT_AR, POLICY_PATH } from '@/lib/store-policy';
-import posthog from 'posthog-js';
 
 type CartItem = {
   id: string;
@@ -157,7 +156,6 @@ export function CheckoutForm({
       const data = await res.json().catch(() => ({}));
       if (data.valid && data.rule) {
         const rule = data.rule as DiscountRule;
-        posthog.capture('discount_applied', { source: 'typed_code', discount_type: rule.type });
         setAppliedRule(rule);
         setCodeInput('');
       } else {
@@ -211,13 +209,6 @@ export function CheckoutForm({
         setSubmitting(false);
         return;
       }
-      posthog.capture('checkout_submitted', {
-        payment_method: paymentMethod,
-        item_count: itemCount,
-        subtotal,
-        total,
-        has_discount: discount.couponApplied || discount.bundleAmount > 0,
-      });
       window.location.href = data.redirectUrl;
     } catch {
       setFormError('مشكلة في الاتصال — جرّب تاني');
@@ -424,7 +415,6 @@ export function CheckoutForm({
                       className="co-offer"
                       disabled={belowMinimum}
                       onClick={() => {
-                        posthog.capture('discount_applied', { source: 'checkout_offer', discount_type: rule.type });
                         setAppliedRule(rule);
                         setCodeError(null);
                       }}

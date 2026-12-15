@@ -1,7 +1,6 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import posthog from 'posthog-js';
 
 export function AccountLogoutButton() {
   const router = useRouter();
@@ -10,7 +9,6 @@ export function AccountLogoutButton() {
     const response = await fetch('/api/account/logout', { method: 'POST' });
     if (!response.ok) return;
 
-    posthog.reset();
     router.push('/');
     router.refresh();
   }

@@ -20,7 +20,6 @@ import {
   type FitPreference,
   type SizeChartData,
 } from '@/lib/sizing/measurements';
-import posthog from 'posthog-js';
 
 type Variant = { size: string; color: string; stock: number; active: boolean };
 
@@ -149,17 +148,11 @@ export function SizeFinder({
       variants,
       selectedColor
     );
-    posthog.capture('size_recommendation_generated', {
-      recommendation_status: nextRecommendation.status,
-      recommendation_confidence: nextRecommendation.confidence ?? null,
-      preferred_fit: fit,
-    });
     setSubmitted(result.measurements);
     setSubmittedFit(fit);
   }
 
   function apply(size: string) {
-    posthog.capture('size_recommendation_applied', { selected_size: size });
     onApply(size);
     setOpen(false);
   }

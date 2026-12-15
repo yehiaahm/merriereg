@@ -10,7 +10,6 @@ import { flyToCart } from '@/lib/fly-to-cart';
 import { SizeFinder } from '@/components/SizeFinder';
 import { ProductGallery } from '@/components/ProductGallery';
 import type { SizeChartData } from '@/lib/sizing/measurements';
-import posthog from 'posthog-js';
 import { trackMeta } from '@/lib/meta/pixel-client';
 import { SHIPPING_ZONES } from '@/lib/shipping';
 import { COD_TEXT_AR, DELIVERY_TEXT_AR, EXCHANGE_TEXT_AR, POLICY_PATH } from '@/lib/store-policy';
@@ -187,13 +186,6 @@ export function VariantSelector({
         contents: [{ id: selectedVariant.sku, quantity, item_price: piastresToEgp(selectedVariant.price) }],
         value: piastresToEgp(selectedVariant.price * quantity),
         currency: 'EGP',
-      });
-      posthog.capture('product_added_to_cart', {
-        source: shouldRedirect ? 'buy_now' : 'product_detail',
-        quantity,
-        variant_size: selectedVariant.size,
-        variant_color: selectedVariant.color,
-        unit_price: selectedVariant.price,
       });
       if (shouldRedirect) {
         router.push('/checkout');

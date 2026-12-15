@@ -9,7 +9,6 @@ import { trackMeta } from '@/lib/meta/pixel-client';
 import { useWishlistToggle } from '@/components/useWishlistToggle';
 import { useToast } from '@/components/AddToCartError';
 import { flyToCart } from '@/lib/fly-to-cart';
-import posthog from 'posthog-js';
 
 type CardVariant = {
   id: string;
@@ -118,13 +117,6 @@ export function ProductCard({
         contents: variant.sku ? [{ id: variant.sku, quantity: 1, item_price: piastresToEgp(variant.price) }] : [],
         value: piastresToEgp(variant.price),
         currency: 'EGP',
-      });
-      posthog.capture('product_added_to_cart', {
-        product_slug: product.slug,
-        product_category: product.category?.name ?? null,
-        variant_size: variant.size,
-        variant_color: variant.color,
-        unit_price: variant.price,
       });
       show(`Added ${product.name} (${variant.color} / ${variant.size}) to cart.`);
       setJustAdded(variant.id);
