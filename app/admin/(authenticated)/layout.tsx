@@ -16,10 +16,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const admin = await getCurrentCustomer();
   return (
     <AdminShell
-      adminId={admin?.id ?? null}
       adminName={admin?.name ?? null}
-      adminEmail={admin?.email ?? null}
-      isAdmin={admin?.isAdmin ?? false}
     >
       <AdminPushSync />
       {children}
